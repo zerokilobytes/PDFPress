@@ -16,6 +16,7 @@
     <key>NSDownloadsFolderUsageDescription</key><string>PDF Press reads the files you add and saves the PDFs it creates.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>PDF Press reads the files you add and saves the PDFs it creates.</string>
     <key>NSDesktopFolderUsageDescription</key><string>PDF Press reads the files you add and saves the PDFs it creates.</string>
+    <key>NSAppleEventsUsageDescription</key><string>PDF Press opens Terminal to run the Homebrew installer, which asks for your password.</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

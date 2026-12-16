@@ -44,25 +44,7 @@ Running a step again replaces its earlier output instead of making copies. Your 
 
 ## Install
 
-### 1. Install the tools it uses
-
-PDF Press uses free command-line tools from [Homebrew](https://brew.sh). If any are missing, the app shows a banner with an **Install with Homebrew** button. You can also install them yourself:
-
-```bash
-brew install --cask libreoffice
-```
-
-```bash
-brew install poppler ghostscript
-```
-
-| Tool | Used for |
-|---|---|
-| LibreOffice | Converting PowerPoint, Word, Excel and images to PDF |
-| Poppler (`pdfunite`, `pdftotext`) | Merging PDFs and extracting text |
-| Ghostscript (`gs`) | Making the smaller copies |
-
-### 2. Get the app
+### 1. Get the app
 
 **Download:** grab `PDF-Press.zip` from the [latest release](../../releases/latest), unzip it, and drag **PDF Press** into **Applications**.
 
@@ -88,6 +70,33 @@ cd PDFPress && ./build.sh && cp -R "build/PDF Press.app" /Applications/
 
 The build is universal, so it runs on both Apple Silicon and Intel Macs. It needs macOS 14 Sonoma or later.
 
+### 2. Let the setup wizard install the tools
+
+PDF Press uses free command-line tools from [Homebrew](https://brew.sh). On first launch, if any are missing, a setup wizard walks you through installing them, with live progress. Convert and Merge stay locked until everything is installed. You can reopen it anytime with **PDF Press → Check Tools…**.
+
+<p align="center">
+  <img src="docs/4-setup.png" width="520" alt="Setup wizard">
+</p>
+
+- **Homebrew:** if you don't have it, **Open in Terminal** runs Homebrew's installer there, because it asks for your Mac password. When it finishes, switch back to PDF Press and it notices on its own.
+- **Tools:** **Install** runs Homebrew for each missing tool, one at a time.
+
+| Tool | Size | Used for |
+|---|---|---|
+| LibreOffice | about 300 MB | Converting PowerPoint, Word, Excel and images to PDF |
+| Poppler (`pdfunite`, `pdftotext`) | about 30 MB | Merging PDFs and extracting text |
+| Ghostscript (`gs`) | about 50 MB | Making the smaller copies |
+
+Prefer the command line? This does the same thing:
+
+```bash
+brew install --cask libreoffice
+```
+
+```bash
+brew install poppler ghostscript
+```
+
 ## Tips
 
 - **Drop onto the Dock icon** to add files without opening the window first.
@@ -99,7 +108,7 @@ The build is universal, so it runs on both Apple Silicon and Intel Macs. It need
 
 ## How it works
 
-PDF Press is a single SwiftUI file ([`Sources/PDFPress.swift`](Sources/PDFPress.swift)) that runs these commands for you:
+PDF Press is a SwiftUI app that runs these commands for you:
 
 | Step | Command |
 |---|---|
@@ -112,12 +121,28 @@ For lecture numbers it reads the first two pages with PDFKit. It only trusts sho
 
 ### Project layout
 
-| File | What it is |
-|---|---|
-| `Sources/PDFPress.swift` | The whole app |
-| `Info.plist` | App bundle settings |
-| `make_icon.swift` | Draws the app icon |
-| `build.sh` | Builds `build/PDF Press.app`. Add `--zip` to make a release zip |
+It's a Swift package: open the folder in Xcode to edit and run it, or use `./build.sh` to make the `.app`.
+
+```
+Sources/PDFPress/
+├── App/          Entry point, window and menus, self-test, README snapshots
+├── Core/         Running tools, the file model, lecture-number ordering
+├── Converters/   File → PDF  (step ①)
+├── Exporters/    Merged PDF → extra outputs  (step ②)
+├── Model/        App state, setup wizard state, Convert and Merge
+└── Views/        Main window, file list, options, setup wizard
+Support/Info.plist      App bundle settings
+Scripts/make_icon.swift Draws the app icon
+build.sh                Builds build/PDF Press.app (add --zip for a release zip)
+```
+
+### Adding a file type or an output
+
+Conversions and outputs are plug-ins, so new ones don't touch the rest of the app:
+
+- **A new input type:** add a `Converter` in `Converters/` (it turns one file into a PDF) and list it in `Converters.all`. Dropped files with its extensions are accepted automatically.
+- **A new output**, such as a Word `.docx` of the merged document: add an `Exporter` in `Exporters/` and list it in `Exporters.all`. It gets its own toggle under ② Merge, and the setting is remembered.
+- **A new command-line tool:** add it to `SetupModel.dependencies` so the setup wizard installs it.
 
 ### Testing without the window
 
@@ -127,7 +152,7 @@ For lecture numbers it reads the first two pages with PDFKit. It only trusts sho
 
 This adds the folder, prints the detected order, then runs Convert and Merge, writing into that folder.
 
-The screenshots in `docs/` were made by launching with `--snapshot-dir <folder>`, which adds **Window → Save Window Snapshot** (⌥⌘S).
+The screenshots in `docs/` were made by launching with `--snapshot-dir <folder>`, which adds **Window → Save Window Snapshot** (⌥⌘S). Add `--simulate-missing brew,libreoffice` to show the setup wizard as if those were missing.
 
 ## License
 
