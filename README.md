@@ -79,7 +79,7 @@ The app isn't signed with a paid Apple Developer ID, so the first time you open 
 **Or build it yourself** (needs Xcode or the Xcode Command Line Tools):
 
 ```bash
-git clone https://github.com/<your-account>/PDFPress.git
+git clone https://github.com/zerokilobytes/PDFPress.git
 ```
 
 ```bash
