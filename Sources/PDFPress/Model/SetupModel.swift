@@ -25,8 +25,8 @@ final class SetupModel: ObservableObject {
     static let dependencies: [Dependency] = [
         Dependency(id: "libreoffice", name: "LibreOffice", purpose: "Converts PowerPoint, Word, Excel and images to PDF",
                    downloadSize: "about 300 MB", tools: ["soffice"], brewArgs: ["install", "--cask", "libreoffice"]),
-        Dependency(id: "poppler", name: "Poppler", purpose: "Merges PDFs and extracts their text",
-                   downloadSize: "about 30 MB", tools: ["pdfunite", "pdftotext"], brewArgs: ["install", "poppler"]),
+        Dependency(id: "poppler", name: "Poppler", purpose: "Merges PDFs, extracts their text and renders pages for Word",
+                   downloadSize: "about 30 MB", tools: ["pdfunite", "pdftotext", "pdftoppm"], brewArgs: ["install", "poppler"]),
         Dependency(id: "ghostscript", name: "Ghostscript", purpose: "Makes the smaller copies",
                    downloadSize: "about 50 MB", tools: ["gs"], brewArgs: ["install", "ghostscript"]),
     ]

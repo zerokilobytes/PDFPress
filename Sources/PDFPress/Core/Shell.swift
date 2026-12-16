@@ -74,11 +74,14 @@ private final class OutputBuffer: @unchecked Sendable {
 }
 
 /// Runs a tool to completion, passing each output line to `onLine` as it is printed.
-func runTool(_ exe: String, _ args: [String], onLine: (@Sendable (String) -> Void)? = nil) async -> ProcResult {
+/// `cwd` sets the working folder (default: the app's).
+func runTool(_ exe: String, _ args: [String], cwd: URL? = nil,
+             onLine: (@Sendable (String) -> Void)? = nil) async -> ProcResult {
     await withCheckedContinuation { cont in
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
+        if let cwd { p.currentDirectoryURL = cwd }
         p.environment = Tools.environment
         let pipe = Pipe()
         p.standardOutput = pipe

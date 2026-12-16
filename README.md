@@ -18,7 +18,7 @@
 1. **Drop** files or a whole folder: PowerPoint, Word, Excel, images and PDFs.
 2. **Sort.** PDF Press reads each title slide for "Week 3", "Module 1", "Lecture 2" and so on, and puts the files in that order. It falls back to the file name when a title has no number. Review guides go first, and cheat sheets and examples go after their lecture. Drag rows to fine-tune.
 3. **① Convert** saves every file as its own PDF.
-4. **② Merge** joins them in list order. You can also make a smaller copy, a smallest copy and a `.txt` with the text of every page.
+4. **② Merge** joins them in list order. You can also make a smaller copy, a smallest copy, a `.txt` with the text of every page, and a Word document.
 
 Nothing runs until you click a step, and the window shows progress for each file.
 
@@ -36,7 +36,8 @@ Intro to Networking/
 ├── Merged/                     ← ② the merged PDF and its smaller copies
 │   ├── Intro to Networking.pdf
 │   ├── Intro to Networking - small.pdf
-│   └── Intro to Networking - smallest.pdf
+│   ├── Intro to Networking - smallest.pdf
+│   └── Intro to Networking.docx    ← Word: each page as a picture plus its text
 └── Intro to Networking.txt     ← text of every page, with "===== Page N =====" markers
 ```
 
@@ -105,6 +106,7 @@ brew install poppler ghostscript
 - **Show Log** (bottom right) shows exactly what each tool printed, which helps when a file won't convert.
 - The **smallest** copy lowers image quality a lot. Use the **smaller** copy if you'll zoom into diagrams.
 - Text inside pictures isn't in the `.txt`. It only contains text you could select in the PDF.
+- The **Word document** puts a picture of each page next to its editable text, so slides keep their look. It starts each page with a "Page N" heading, so Word's navigation pane lists the pages. It's about 50–80 KB per page.
 
 ## How it works
 
@@ -116,6 +118,7 @@ PDF Press is a SwiftUI app that runs these commands for you:
 | Merge | `pdfunite 1.pdf 2.pdf … Merged/name.pdf` |
 | Smaller copy | `gs -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook …` (`/screen` for the smallest) |
 | Text | `pdftotext -layout name.pdf name.txt` |
+| Word | `pdftoppm -jpeg` renders each page, `pdftotext` gets its text, and PDF Press writes the `.docx` itself |
 
 For lecture numbers it reads the first two pages with PDFKit. It only trusts short title lines that start with Week, Module, Lecture, Chapter, Unit or Lesson.
 
@@ -141,7 +144,7 @@ build.sh                Builds build/PDF Press.app (add --zip for a release zip)
 Conversions and outputs are plug-ins, so new ones don't touch the rest of the app:
 
 - **A new input type:** add a `Converter` in `Converters/` (it turns one file into a PDF) and list it in `Converters.all`. Dropped files with its extensions are accepted automatically.
-- **A new output**, such as a Word `.docx` of the merged document: add an `Exporter` in `Exporters/` and list it in `Exporters.all`. It gets its own toggle under ② Merge, and the setting is remembered.
+- **A new output:** add an `Exporter` in `Exporters/` and list it in `Exporters.all`. It gets its own toggle under ② Merge, and the setting is remembered. `DocxExporter.swift` is a full example.
 - **A new command-line tool:** add it to `SetupModel.dependencies` so the setup wizard installs it.
 
 ### Testing without the window

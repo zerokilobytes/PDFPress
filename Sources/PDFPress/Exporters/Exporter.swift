@@ -47,5 +47,6 @@ enum Exporters {
         CompressedPDFExporter(id: "makeSmallest", title: "Smallest copy (lower-quality images)", suffix: "smallest",
                               preset: "screen", resultNote: "lower-quality images", defaultEnabled: false),
         TextExporter(),
+        DocxExporter(),
     ]
 }

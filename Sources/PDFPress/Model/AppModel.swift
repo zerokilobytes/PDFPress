@@ -29,7 +29,10 @@ final class AppModel: ObservableObject {
 
     // Remembered between runs. The output folder is not: it follows the files.
     @Published var enabledExports: Set<String> {
-        didSet { for e in Exporters.all { UserDefaults.standard.set(enabledExports.contains(e.id), forKey: e.id) } }
+        didSet {
+            guard !headless else { return }   // the self-test doesn't change saved settings
+            for e in Exporters.all { UserDefaults.standard.set(enabledExports.contains(e.id), forKey: e.id) }
+        }
     }
     @Published var autoSort = pref("autoSort", true) { didSet { UserDefaults.standard.set(autoSort, forKey: "autoSort") } }
     @Published var reviewFirst = pref("reviewFirst", true) { didSet { UserDefaults.standard.set(reviewFirst, forKey: "reviewFirst") } }
