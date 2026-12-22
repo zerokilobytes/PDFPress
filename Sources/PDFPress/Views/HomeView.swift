@@ -21,11 +21,10 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 26) {
                 if showsHero { HeroCard() }
                 ForEach(groups, id: \.0) { category, tools in
-                    let shown = showsHero ? tools.filter { $0.id != Toolbox.mergeAnything.id } : tools
                     VStack(alignment: .leading, spacing: 12) {
                         Text(category.rawValue).font(.title3.weight(.semibold))
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 215), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                            ForEach(shown) { ToolCard(tool: $0) }
+                            ForEach(tools) { ToolCard(tool: $0) }
                         }
                     }
                 }
@@ -38,35 +37,33 @@ struct HomeView: View {
     }
 }
 
-/// The big card for the main job. Also a drop area.
+/// The big card for the main job. Opens the tool; files can also be dropped on it.
 private struct HeroCard: View {
     @EnvironmentObject var app: AppModel
+    @State private var hover = false
     @State private var targeted = false
     private let tool = Toolbox.mergeAnything
 
     var body: some View {
-        HStack(spacing: 20) {
-            ToolIcon(tool: tool, size: 64)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(tool.title).font(.title.weight(.bold))
-                Text(tool.blurb).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
-            VStack(spacing: 6) {
-                Button("Choose Files…") {
-                    app.open(tool)
-                    app.current?.openPanel()
+        Button { app.open(tool) } label: {
+            HStack(spacing: 20) {
+                ToolIcon(tool: tool, size: 64)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(tool.title).font(.title.weight(.bold))
+                    Text(tool.blurb).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-                Text("or drop them here").font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                Image(systemName: "chevron.right").font(.title2.weight(.semibold)).foregroundStyle(tool.category.tint)
             }
+            .padding(22)
+            .background(tool.category.tint.opacity(targeted ? 0.22 : hover ? 0.15 : 0.1), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(tool.category.tint.opacity(targeted || hover ? 1 : 0.35), lineWidth: targeted ? 2.5 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
-        .padding(22)
-        .background(tool.category.tint.opacity(targeted ? 0.22 : 0.1), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16)
-            .strokeBorder(tool.category.tint.opacity(targeted ? 1 : 0.35), style: StrokeStyle(lineWidth: targeted ? 2.5 : 1.5, dash: [7, 5])))
-        .contentShape(RoundedRectangle(cornerRadius: 16))
-        .onTapGesture { app.open(tool) }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
         .dropDestination(for: URL.self) { urls, _ in app.open(tool, adding: urls); return true } isTargeted: { targeted = $0 }
     }
 }
