@@ -23,6 +23,7 @@ enum Converters {
         ImageConverter(),
         WebPageConverter(),
         ComicConverter(),
+        EbookConverter(),
         LibreOfficeConverter(),
     ]
 
@@ -52,6 +53,11 @@ enum Converters {
         func set(_ key: String, _ url: URL) { done[key] = url }
     }
     private static let cache = Cache()
+
+    /// Ids of the engines that only some kinds of files need, so they're asked for only when such a file is added.
+    static func extraEngines(for files: [URL]) -> Set<String> {
+        files.contains { EbookConverter.types.contains($0.ext) } ? ["calibre"] : []
+    }
 
     /// Everything that can be turned into a PDF, plus PDF itself.
     static var inputExtensions: Set<String> {

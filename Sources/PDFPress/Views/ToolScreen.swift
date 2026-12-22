@@ -79,7 +79,7 @@ struct ToolScreen: View {
     }
 
     private var actionBar: some View {
-        let missing = setup.missing(for: tool)
+        let missing = setup.missing(for: tool, files: session.files.map(\.url))
         return VStack(alignment: .leading, spacing: 10) {
             if let problem = session.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
@@ -121,7 +121,7 @@ struct DropPlaceholder: View {
     private var types: String {
         let t = session.tool
         if t.accepts == Toolbox.pdf { return t.singleFile ? "One PDF at a time" : "PDFs, or a folder of them" }
-        if t.accepts == Converters.inputExtensions { return "Word, PowerPoint, Excel, pictures, web pages and PDFs" }
+        if t.accepts == Converters.inputExtensions { return "Word, PowerPoint, Excel, pictures, e-books, web pages and PDFs" }
         return t.blurb
     }
 

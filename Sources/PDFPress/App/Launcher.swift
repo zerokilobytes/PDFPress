@@ -54,7 +54,7 @@ enum Launcher {
         }
         guard let tool else { print("No such tool. Try --list"); return 2 }
         for f in inputs where !FileManager.default.fileExists(atPath: f.path) { print("No such file: \(f.path)"); return 2 }
-        let missing = SetupModel.shared.missing(for: tool)
+        let missing = SetupModel.shared.missing(for: tool, files: inputs)
         guard missing.isEmpty else { print("MISSING: \(missing.map(\.name).joined(separator: ", "))"); return 2 }
         let s = ToolSession(tool)
         s.add(inputs)

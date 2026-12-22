@@ -17,9 +17,9 @@
 
 | | |
 |---|---|
-| **Merge & Organize** | **Merge Anything to PDF** (Word, PowerPoint, Excel, pictures, web pages and PDFs in one go), Merge PDF, Split PDF, Organize Pages |
+| **Merge & Organize** | **Merge Anything to PDF** (Word, PowerPoint, Excel, pictures, e-books, web pages and PDFs in one go), Merge PDF, Split PDF, Organize Pages |
 | **Compress & Repair** | Compress PDF, Repair PDF, Recognize Text (OCR), PDF to PDF/A |
-| **Convert to PDF** | Word, PowerPoint, Excel, Images, Web Page |
+| **Convert to PDF** | Word, PowerPoint, Excel, Images, E-book (EPUB, MOBI, AZW, AZW3, FB2, LIT and more, and CBZ or CBR comics), Web Page |
 | **Convert from PDF** | Word, PowerPoint, Excel, Images, Text, Markdown |
 | **Edit Pages** | Rotate, Page Numbers, Watermark, Crop, Sign |
 | **Security** | Protect (AES-256), Unlock (with the password), Redact |
@@ -48,6 +48,7 @@ Pick a tool, drop files in, choose the settings, and click the button. You can a
 - **Sign** places a picture of your signature. It isn't a certificate-based digital signature.
 - **Redact** turns pages with a match into pictures so nothing is left underneath. It can't find words inside photos, so read the result before you share it.
 - **OCR** can take a few minutes the first time, while macOS prepares its text recognition. If a scan has bad text from an earlier OCR, choose **Replace existing text** (like `ocrmypdf --force-ocr`).
+- **E-books** with copy protection (DRM), which includes most books bought from the Kindle store, can't be converted. Neither can Kindle's KFX files.
 - **PDF/A** files haven't been checked with an official validator. If someone requires PDF/A, check yours with theirs.
 
 ## Install
@@ -95,6 +96,7 @@ PDF Press uses free command-line tools from [Homebrew](https://brew.sh). On firs
 | Poppler | about 30 MB | Text, Word, Excel and pictures from PDFs |
 | Ghostscript | about 50 MB | Compress, Repair and PDF/A |
 | qpdf | about 3 MB | Merging, bookmarks and passwords |
+| calibre (optional) | about 415 MB | E-books. You're only asked for it when you add one |
 
 Pictures, web pages, OCR, page editing and redaction use what's built into macOS.
 

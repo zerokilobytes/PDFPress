@@ -5,7 +5,7 @@ enum Toolbox {
     static let all: [PDFTool] = [
         mergeAnything, mergePDF, splitPDF, organizePDF,
         compressPDF, repairPDF, ocrPDF, archivePDF,
-        wordToPDF, powerPointToPDF, excelToPDF, imagesToPDF, webToPDF,
+        wordToPDF, powerPointToPDF, excelToPDF, imagesToPDF, ebookToPDF, webToPDF,
         pdfToWord, pdfToPowerPoint, pdfToExcel, pdfToImages, pdfToText, pdfToMarkdown,
         rotatePDF, pageNumbers, watermark, cropPDF, signPDF,
         protectPDF, unlockPDF, redactPDF,

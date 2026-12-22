@@ -47,6 +47,29 @@ extension Toolbox {
         return try await eachFile(job) { file, ctx in [try write([file], file.stem, ctx)] }
     }
 
+    /// calibre is asked for once a book is added; comics don't need it.
+    static let ebookToPDF = PDFTool(
+        id: "ebook-to-pdf", title: "E-book to PDF", blurb: "EPUB, MOBI, Kindle (AZW, AZW3), FB2 and other books, plus CBZ and CBR comics.",
+        icon: "books.vertical.fill", category: .toPDF, accepts: EbookConverter.types.union(ComicConverter.types),
+        folder: "Individual PDFs", action: "Convert to PDF",
+        options: [
+            ToolOption(key: "paper", label: "Page size", kind: .menu(paperChoices), initial: "letter"),
+            ToolOption(key: "size", label: "Text size", kind: .slider(8...24, step: 1, unit: "pt"), initial: "12"),
+            ToolOption(key: "numbers", label: "Page numbers", kind: .toggle, initial: "true"),
+        ],
+        footnote: "Books with copy protection (DRM), which includes most books bought from the Kindle store, can't be converted. Neither can Kindle's KFX files. Comics keep the size and look of their pictures."
+    ) { job in
+        try await eachFile(job) { file, ctx in
+            let v = job.values, folder = try ctx.scratchFolder()
+            let pdf = ComicConverter.types.contains(file.ext)
+                ? try await ComicConverter().convert(file, into: folder, context: ctx)
+                : try await EbookConverter.convert(file, into: folder, paper: v["paper"], fontSize: v.int("size", 12), pageNumbers: v.bool("numbers"), context: ctx)
+            let out = try job.output(file.stem, "pdf")
+            try FileManager.default.moveItem(at: pdf, to: out)
+            return [ToolOutput(url: out, note: "\(plural(try PDFDocument.open(out).pageCount, "page")) · \(out.sizeText)")]
+        }
+    }
+
     static let webToPDF = PDFTool(
         id: "web-to-pdf", title: "Web Page to PDF", blurb: "Paste a web address and save the page as a PDF.",
         icon: "globe", category: .toPDF, accepts: WebPageConverter.types, layout: .address,

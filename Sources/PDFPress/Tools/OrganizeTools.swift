@@ -4,7 +4,7 @@ import PDFKit
 extension Toolbox {
     static let mergeAnything = PDFTool(
         id: "merge", title: "Merge Anything to PDF",
-        blurb: "Drop in Word, PowerPoint, Excel, pictures, web pages and PDFs. Get one PDF back.",
+        blurb: "Drop in Word, PowerPoint, Excel, pictures, e-books, web pages and PDFs. Get one PDF back.",
         icon: "square.stack.3d.down.right.fill", category: .organize, accepts: Converters.inputExtensions,
         layout: .list(ordered: true), requires: ["libreoffice", "poppler", "ghostscript", "qpdf"],
         folder: "Merged", action: "Convert & Merge", options: mergeOptions(anyFile: true), run: merge)
@@ -57,7 +57,7 @@ extension Toolbox {
             try Task.checkCancellation()
             ctx.status("\(file.ext == "pdf" ? "Reading" : "Converting") \(file.lastPathComponent)")
             do {
-                let pdf = try await Converters.pdf(for: file, context: ctx)
+                let pdf = try await Converters.pdf(for: file, context: converting.part(i, of: job.files.count))
                 parts.append((file.stem, pdf, try PDFDocument.open(pdf).pageCount))
             } catch {
                 try Task.checkCancellation()

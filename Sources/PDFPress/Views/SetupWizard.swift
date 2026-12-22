@@ -72,12 +72,19 @@ struct SetupWizard: View {
     private var toolsStep: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(setup.deps) { dep in
-                DependencyRow(dep: dep, lastLine: dep.status == .installing ? setup.lastLine : "")
+                HStack(alignment: .top) {
+                    DependencyRow(dep: dep, lastLine: dep.status == .installing ? setup.lastLine : "")
+                    if dep.optional, dep.status != .installed, dep.status != .installing {
+                        Spacer()
+                        Button("Install") { Task { await setup.install([dep]) } }
+                            .disabled(!setup.hasHomebrew || setup.isInstalling)
+                    }
+                }
             }
             if !setup.isReady {
                 HStack {
                     Button {
-                        Task { await setup.installMissing() }
+                        Task { await setup.install(setup.missing) }
                     } label: {
                         Text(setup.isInstalling ? "Installing…" : "Install \(setup.missing.count) tool\(setup.missing.count == 1 ? "" : "s")")
                     }

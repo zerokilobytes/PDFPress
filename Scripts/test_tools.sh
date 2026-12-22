@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs every tool on small files made here, four at a time, and checks each result.
 # Usage: swift build && Scripts/test_tools.sh        (needs all the engines installed)
+# E-books run only if calibre is installed.
 # OCR and web pages are left out: OCR can wait minutes for macOS the first time, web pages need internet.
 cd "$(dirname "$0")/.." && export APP="$PWD/.build/debug/PDFPress"
 export T; T=$(mktemp -d) && trap 'rm -rf "$T"' EXIT
@@ -25,7 +26,13 @@ cp "$T/out/merge/Merged/All.pdf" "$T/all.pdf" || exit 1
 cp "$T/all.pdf" "$T/all2.pdf"
 "$APP" --out "$T/locked" --tool protect --set password=a --set confirm=a "$T/all.pdf" > /dev/null 2>&1
 mv "$T/locked/Protected/all - protected.pdf" "$T/locked.pdf" || { echo "FAIL  protect"; exit 1; }
-{ xargs -P 4 -I{} bash -c 'run {}' <<'L'
+mkdir "$T/comic" && cp "$T/photo.png" "$T/comic/1.png" && cp "$T/photo.png" "$T/comic/2.png" && /usr/bin/bsdtar -c --format zip -f "$T/comic.cbz" -C "$T" comic
+echo broken > "$T/broken.cbz"
+BOOK=; if [ -x /Applications/calibre.app/Contents/MacOS/ebook-convert ]; then
+  /Applications/calibre.app/Contents/MacOS/ebook-convert "$T/Week 2.html" "$T/book.epub" > /dev/null 2>&1
+  BOOK='ebook 0 1 ebook-to-pdf "$T/book.epub"'
+fi
+{ { echo "$BOOK"; cat <<'L'
 merge-pdf 0 1 merge-pdf --set quality=strong --set paper=a4 "$T/all.pdf" "$T/all.pdf"
 merge-locked 1 0 merge-pdf "$T/all.pdf" "$T/locked.pdf"
 split-pages 0 1 split --set pages=1,3- "$T/all.pdf"
@@ -40,6 +47,8 @@ compress-limit 0 1 compress --set level=target --set limit=0.02 "$T/all.pdf"
 repair 0 1 repair "$T/all.pdf"
 pdfa 0 1 pdfa "$T/all.pdf"
 images-to-pdf 0 1 images-to-pdf --set paper=a4 "$T/photo.png"
+comic 0 1 ebook-to-pdf "$T/comic.cbz"
+comic-broken 1 0 ebook-to-pdf "$T/broken.cbz"
 word-to-pdf 0 1 word-to-pdf "$T/notes.docx"
 pdf-to-word 0 1 pdf-to-word "$T/all.pdf"
 pdf-to-ppt 0 1 pdf-to-ppt "$T/all.pdf"
@@ -56,6 +65,7 @@ unlock 0 1 unlock --set password=a "$T/locked.pdf"
 unlock-wrong 1 0 unlock --set password=b "$T/locked.pdf"
 redact 0 1 redact --set terms=jane@example.com "$T/all.pdf"
 L
+} | grep . | xargs -P 4 -I{} bash -c 'run {}'
 } 2>&1 | tee "$T/results"
 if pdftotext "$T/out/redact/Redacted/"*.pdf - | grep -qi jane; then echo "FAIL  redacted text is still there" | tee -a "$T/results"; fi
 if grep -q FAIL "$T/results"; then exit 1; fi

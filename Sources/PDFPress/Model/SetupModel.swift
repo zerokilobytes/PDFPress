@@ -12,6 +12,8 @@ struct Dependency: Identifiable, Equatable {
     /// Executables that must all exist for it to count as installed.
     let tools: [String]
     let brewArgs: [String]
+    /// Only some files need it, so it isn't part of the first setup.
+    var optional = false
     var status: Status = .missing
 }
 
@@ -31,6 +33,8 @@ final class SetupModel: ObservableObject {
                    downloadSize: "about 50 MB", tools: ["gs"], brewArgs: ["install", "ghostscript"]),
         Dependency(id: "qpdf", name: "qpdf", purpose: "Merges PDFs, keeps bookmarks and sets passwords",
                    downloadSize: "about 3 MB", tools: ["qpdf"], brewArgs: ["install", "qpdf"]),
+        Dependency(id: "calibre", name: "calibre", purpose: "Converts e-books: EPUB, MOBI, Kindle and others",
+                   downloadSize: "about 415 MB, optional", tools: ["ebook-convert"], brewArgs: ["install", "--cask", "calibre"], optional: true),
     ]
 
     static let homebrewInstallCommand =
@@ -52,10 +56,15 @@ final class SetupModel: ObservableObject {
     }()
 
     /// Homebrew itself is only needed to install; tools installed another way count too.
-    var isReady: Bool { deps.allSatisfy { $0.status == .installed } }
-    var missing: [Dependency] { deps.filter { $0.status != .installed } }
+    var isReady: Bool { missing.isEmpty }
+    /// What the first setup still has to install.
+    var missing: [Dependency] { deps.filter { $0.status != .installed && !$0.optional } }
 
-    func missing(for tool: PDFTool) -> [Dependency] { missing.filter { tool.requires.contains($0.id) } }
+    /// What a tool still needs, counting engines only its files need.
+    func missing(for tool: PDFTool, files: [URL] = []) -> [Dependency] {
+        let needed = Converters.extraEngines(for: files).union(tool.requires)
+        return deps.filter { $0.status != .installed && needed.contains($0.id) }
+    }
 
     init() {
         refresh()
@@ -75,12 +84,12 @@ final class SetupModel: ObservableObject {
         }
     }
 
-    /// Installs every missing tool with Homebrew, one after another.
-    func installMissing() async {
+    /// Installs these with Homebrew, one after another.
+    func install(_ wanted: [Dependency]) async {
         guard let brew = Tools.path("brew"), !isInstalling else { return }
         isInstalling = true
         defer { isInstalling = false; lastLine = "" }
-        for dep in missing {
+        for dep in wanted {
             guard let i = deps.firstIndex(where: { $0.id == dep.id }) else { continue }
             deps[i].status = .installing
             append("$ brew \(dep.brewArgs.joined(separator: " "))")

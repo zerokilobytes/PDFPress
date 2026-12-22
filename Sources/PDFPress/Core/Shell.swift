@@ -15,6 +15,10 @@ enum Tools {
             let p = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
             if fm.isExecutableFile(atPath: p) { return p }
         }
+        if name == "ebook-convert" {
+            let p = "/Applications/calibre.app/Contents/MacOS/ebook-convert"
+            if fm.isExecutableFile(atPath: p) { return p }
+        }
         return nil
     }
 
