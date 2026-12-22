@@ -22,6 +22,7 @@ enum Converters {
     static let all: [any Converter] = [
         ImageConverter(),
         WebPageConverter(),
+        ComicConverter(),
         LibreOfficeConverter(),
     ]
 

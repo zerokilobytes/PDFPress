@@ -82,21 +82,34 @@ extension Toolbox {
         folder: "Searchable", action: "Recognize Text",
         options: [
             ToolOption(key: "language", label: "Language", kind: .menu(TextRecognition.languages), initial: "auto"),
-            ToolOption(key: "skip", label: "Skip pages that already have text", kind: .toggle, initial: "true"),
+            ToolOption(key: "existing", label: "Pages that already have text", kind: .cards([
+                .init(id: "skip", title: "Read pages without text", detail: "Pages that already have text stay as they are."),
+                .init(id: "replace", title: "Replace existing text", detail: "Reads every page again. For bad text from an earlier OCR. Those pages become pictures, so the file can grow."),
+            ]), initial: "skip"),
         ],
         footnote: "Runs entirely on this Mac. The first time can take a few minutes while macOS gets ready. Check important numbers and names against the scan."
     ) { job in
         try await eachFile(job) { file, ctx in
             let doc = try PDFDocument.open(try await Converters.pdf(for: file, context: ctx))
-            var read = 0, skipped = 0
+            let replace = job.values["existing"] == "replace"
+            var read = 0, skipped = 0, replaced = 0
             let out = try job.output("\(file.stem) - searchable", "pdf")
             try await redraw(doc, to: out, context: ctx) { cg, page, i, size in
-                page.drawUpright(in: cg)
-                if job.values.bool("skip"), (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count > 20 { skipped += 1; return }
+                let old = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !replace, old.count > 20 { page.drawUpright(in: cg); skipped += 1; return }
                 ctx.status("\(file.lastPathComponent), page \(i + 1) of \(doc.pageCount)")
-                // About 200 dpi, less for very large pages.
-                let dpi = min(200, 5000 / max(size.width, size.height) * 72)
-                guard let image = page.rendered(dpi: dpi) else { return }
+                // Pages without text keep their original picture. The others are flattened, which leaves the old text behind.
+                let flatten = replace && !old.isEmpty
+                // About 200 dpi is enough to read; a page that becomes a picture gets 300. Less for very large pages.
+                let dpi = min(flatten ? 300 : 200, 5000 / max(size.width, size.height) * 72)
+                guard let image = page.rendered(dpi: dpi) else { throw ToolError("Couldn't read page \(i + 1)") }
+                if flatten {
+                    guard let picture = image.asJPEG(quality: 0.6) else { throw ToolError("Couldn't make a picture of page \(i + 1)") }
+                    cg.draw(picture, in: CGRect(origin: .zero, size: size))
+                    replaced += 1
+                } else {
+                    page.drawUpright(in: cg)
+                }
                 if !UserDefaults.standard.bool(forKey: "ocrReady") { ctx.status("macOS is preparing text recognition. The first time can take a few minutes.") }
                 let words = try TextRecognition.read(image, language: job.values["language"])
                 UserDefaults.standard.set(true, forKey: "ocrReady")
@@ -104,6 +117,7 @@ extension Toolbox {
                 if !words.isEmpty { read += 1 }
             }
             let note = "Text found on \(plural(read, "page"))" + (skipped > 0 ? ", \(skipped) already had text" : "")
+                + (replaced > 0 ? ", old text replaced on \(replaced)" : "") + " · \(out.sizeText)"
             return [ToolOutput(url: out, note: note)]
         }
     }

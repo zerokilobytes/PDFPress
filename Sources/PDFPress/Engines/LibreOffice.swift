@@ -10,7 +10,7 @@ struct LibreOfficeConverter: Converter {
         // Documents
         "doc", "docx", "dot", "dotx", "odt", "rtf", "txt", "md", "pages",
         // Spreadsheets
-        "xls", "xlsx", "ods", "csv",
+        "xls", "xlsx", "ods", "csv", "tsv",
         // Drawings
         "svg",
     ]

@@ -125,7 +125,7 @@ final class ToolSession: ObservableObject, Identifiable {
     /// Supported files in a folder, leaving out what PDF Press made earlier.
     private func scan(_ folder: URL) -> [URL] {
         // Text files count only when dropped one by one.
-        let types = tool.accepts.subtracting(["txt", "md", "csv", "html", "htm"])
+        let types = tool.accepts.subtracting(["txt", "md", "csv", "tsv", "html", "htm"])
         var found: [URL] = []
         let en = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         while let f = en?.nextObject() as? URL {

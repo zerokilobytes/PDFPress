@@ -60,6 +60,17 @@ extension PDFPage {
     }
 }
 
+extension CGImage {
+    /// The same picture as a JPEG, which is stored as it is in a PDF. Other pictures are stored uncompressed or nearly so.
+    func asJPEG(quality: Double) -> CGImage? {
+        let data = NSMutableData()
+        guard let to = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(to, self, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(to), let from = CGDataProvider(data: data) else { return nil }
+        return CGImage(jpegDataProviderSource: from, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+}
+
 /// Writes a copy of a PDF by redrawing each page. Text and vectors stay sharp.
 /// `pageSize` can change the paper; `draw` paints the page and anything on top of it.
 func redraw(_ doc: PDFDocument, to url: URL, context: JobContext,

@@ -16,7 +16,7 @@ enum Toolbox {
     static let pdf: Set<String> = ["pdf"]
     static let word: Set<String> = ["doc", "docx", "dot", "dotx", "odt", "rtf", "txt", "md", "pages"]
     static let slides: Set<String> = ["ppt", "pptx", "pps", "ppsx", "pot", "potx", "odp", "key"]
-    static let sheets: Set<String> = ["xls", "xlsx", "ods", "csv"]
+    static let sheets: Set<String> = ["xls", "xlsx", "ods", "csv", "tsv"]
 
     static let paperChoices: [ToolOption.Choice] = [.init(id: "a4", title: "A4"), .init(id: "letter", title: "US Letter")]
     static let pagesOption = ToolOption(key: "pages", label: "Pages", kind: .text(prompt: "All pages"),

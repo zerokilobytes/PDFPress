@@ -5,7 +5,7 @@ import ImageIO
 struct ImageConverter: Converter {
     let name = "macOS"
     let requiredTools: [String] = []
-    static let types: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "gif", "bmp", "tif", "tiff", "webp"]
+    static let types: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "gif", "bmp", "tif", "tiff", "webp", "avif", "jp2", "psd", "tga", "ico"]
     var fileExtensions: Set<String> { Self.types }
 
     func convert(_ source: URL, into folder: URL, context: JobContext) async throws -> URL {

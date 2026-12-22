@@ -47,7 +47,7 @@ Pick a tool, drop files in, choose the settings, and click the button. You can a
 - **PDF to Excel** finds columns from the gaps between words, so check tables with empty cells.
 - **Sign** places a picture of your signature. It isn't a certificate-based digital signature.
 - **Redact** turns pages with a match into pictures so nothing is left underneath. It can't find words inside photos, so read the result before you share it.
-- **OCR** can take a few minutes the first time, while macOS prepares its text recognition.
+- **OCR** can take a few minutes the first time, while macOS prepares its text recognition. If a scan has bad text from an earlier OCR, choose **Replace existing text** (like `ocrmypdf --force-ocr`).
 - **PDF/A** files haven't been checked with an official validator. If someone requires PDF/A, check yours with theirs.
 
 ## Install
