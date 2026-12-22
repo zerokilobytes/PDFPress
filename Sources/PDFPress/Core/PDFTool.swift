@@ -140,7 +140,7 @@ struct PDFTool: Identifiable, Sendable {
         case list(ordered: Bool)
         /// Page thumbnails of one PDF that can be clicked to select pages.
         case pages
-        /// Page thumbnails that can be reordered, rotated and deleted.
+        /// Page thumbnails of all files that can be reordered, rotated and deleted.
         case organizer
         /// A live preview of the result.
         case preview
@@ -166,7 +166,7 @@ struct PDFTool: Identifiable, Sendable {
 
     var singleFile: Bool {
         switch layout {
-        case .pages, .organizer: return true
+        case .pages: return true
         default: return false
         }
     }
@@ -225,3 +225,17 @@ extension FileManager {
 }
 
 func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+
+extension Array where Element: Identifiable, Element.ID == UUID {
+    /// Puts the dragged element (or the whole selection it belongs to) in the target's place, or last without a target.
+    mutating func place(_ id: UUID, with selection: Set<UUID>, on target: UUID?) {
+        guard let from = firstIndex(where: { $0.id == id }) else { return }
+        let moving = selection.contains(id) ? filter { selection.contains($0.id) } : [self[from]]
+        let ids = Set(moving.map(\.id))
+        if let target, ids.contains(target) { return }
+        let after = target.flatMap { t in firstIndex { $0.id == t } }.map { from < $0 } ?? true
+        removeAll { ids.contains($0.id) }
+        let at = target.flatMap { t in firstIndex { $0.id == t } }.map { $0 + (after ? 1 : 0) } ?? count
+        insert(contentsOf: moving, at: at)
+    }
+}

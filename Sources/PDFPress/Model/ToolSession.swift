@@ -23,6 +23,17 @@ final class ToolSession: ObservableObject, Identifiable {
     @AppStorage("autoSort") var autoSort = true
     @AppStorage("reviewFirst") var reviewFirst = true
 
+    // Pages arranged by hand, for tools that have a page plan.
+    struct PageItem: Identifiable, Equatable { let id = UUID(); let file: UUID; var page: Int; var turn = 0 }
+    @Published var showsPages = false
+    @Published private(set) var pageItems: [PageItem] = []
+    @Published private(set) var pagesEdited = false
+    /// The PDF of each file whose pages are in `pageItems`.
+    @Published private(set) var pdfs: [UUID: URL] = [:]
+    /// The file being converted so its pages can be shown.
+    @Published private(set) var preparing: String?
+    private var prepareTask: Task<Void, Never>?
+
     private var roots: [URL] = []
     private var folderPinned = false
     private var namePinned = false
@@ -55,9 +66,10 @@ final class ToolSession: ObservableObject, Identifiable {
     var isOrdered: Bool { if case .list(true) = tool.layout { return true } else { return false } }
     /// Smart Sort is about lectures and chapters, so it's only for merging.
     var canSmartSort: Bool { tool.id.hasPrefix("merge") }
+    var arrangesPages: Bool { tool.options.contains { $0.key == "plan" } }
     var totalPages: Int { files.reduce(0) { $0 + $1.pages } }
     var takesAddress: Bool { if case .address = tool.layout { return true } else { return false } }
-    var canRun: Bool { !running && (takesAddress ? !values.trimmed("url").isEmpty : !files.isEmpty) }
+    var canRun: Bool { !running && preparing == nil && (takesAddress ? !values.trimmed("url").isEmpty : !files.isEmpty) }
 
     // MARK: Files
 
@@ -93,7 +105,7 @@ final class ToolSession: ObservableObject, Identifiable {
         if tool.singleFile, let one = found.first {
             files = []; roots = []
             found = [one]
-            for key in ["pages", "ranges", "plan"] where values.raw[key] != nil { values[key] = "" }
+            for key in ["pages", "ranges"] where values.raw[key] != nil { values[key] = "" }
         }
         let have = Set(files.map { $0.url.standardizedFileURL.path })
         var seen = have
@@ -144,7 +156,7 @@ final class ToolSession: ObservableObject, Identifiable {
                 return e
             }.value
             guard let i = files.firstIndex(where: { $0.id == f.id }) else { continue }
-            (files[i].pages, files[i].title, files[i].number, files[i].locked) = (info.pages, info.title, info.number, info.locked)
+            (files[i].pages, files[i].title, files[i].number, files[i].locked) = (max(info.pages, files[i].pages), info.title, info.number, info.locked)
         }
         if canSmartSort, autoSort, !orderedByHand, !running { smartSort() }
     }
@@ -152,25 +164,105 @@ final class ToolSession: ObservableObject, Identifiable {
     func smartSort() {
         orderedByHand = false
         files = LectureOrder.sorted(files, reviewFirst: reviewFirst)
+        regroupPages()
     }
 
     func move(from: IndexSet, to: Int) {
         orderedByHand = true
         files.move(fromOffsets: from, toOffset: to)
+        regroupPages()
+    }
+
+    func place(_ id: UUID, on target: UUID?) {
+        orderedByHand = true
+        files.place(id, with: selection, on: target)
+        regroupPages()
     }
 
     func remove(_ ids: Set<UUID>) {
         files.removeAll { ids.contains($0.id) }
         selection.subtract(ids)
+        pageItems.removeAll { ids.contains($0.file) }
+        for id in ids { pdfs[id] = nil }
         problem = nil
         if files.isEmpty { clear() }
     }
 
     func clear() {
         files = []; selection = []; roots = []
+        stopPreparing()
+        pageItems = []; pdfs = [:]; pagesEdited = false; showsPages = false
         report = nil; problem = nil; outputFolder = nil
         folderPinned = false; namePinned = false; orderedByHand = false
         for o in tool.options where !o.remembered { values[o.key] = o.initial }
+    }
+
+    // MARK: Pages
+
+    func editPages(_ change: (inout [PageItem]) -> Void) {
+        let old = pageItems
+        change(&pageItems)
+        guard pageItems != old else { return }
+        pagesEdited = true
+        orderedByHand = true
+    }
+
+    func resetPages() {
+        pagesEdited = false
+        pageItems = files.flatMap { f in pdfs[f.id] == nil ? [] : (0..<f.pages).map { PageItem(file: f.id, page: $0) } }
+    }
+
+    /// Follows a new file order: each file's pages come together, in the order they had.
+    private func regroupPages() {
+        pageItems = files.flatMap { f in pageItems.filter { $0.file == f.id } }
+    }
+
+    /// Lists the pages of every file, converting the ones that aren't PDFs yet.
+    func preparePages() {
+        if preparing != nil, prepareTask?.isCancelled == false { return }
+        let old = prepareTask
+        prepareTask = Task {
+            await old?.value
+            await prepare()
+        }
+    }
+
+    func stopPreparing() { prepareTask?.cancel() }
+
+    private func prepare() async {
+        defer { preparing = nil }
+        var tried = Set<UUID>()
+        while !Task.isCancelled, let f = files.first(where: { pdfs[$0.id] == nil && !$0.locked && !tried.contains($0.id) }) {
+            tried.insert(f.id)
+            preparing = f.name
+            let context = JobContext(workDir: AppModel.shared.workDir, log: { line in Task { @MainActor in AppModel.shared.log(line) } }, progress: { _ in })
+            do {
+                let pdf = try await Converters.pdf(for: f.url, context: context)
+                let count = try await Task.detached { try PDFDocument.open(pdf).pageCount }.value
+                guard let i = files.firstIndex(where: { $0.id == f.id }) else { continue }
+                files[i].pages = count
+                files[i].error = nil
+                pdfs[f.id] = pdf
+                pageItems += (0..<count).map { PageItem(file: f.id, page: $0) }
+                if !pagesEdited { regroupPages() }
+            } catch {
+                guard !Task.isCancelled, let i = files.firstIndex(where: { $0.id == f.id }) else { continue }
+                if !files[i].locked { files[i].error = error.localizedDescription }
+            }
+        }
+        // A plan given with --set, for the README screenshots.
+        if !pagesEdited, !values["plan"].isEmpty, files.allSatisfy({ pdfs[$0.id] != nil }),
+           let plan = try? Toolbox.PagePlan.parse(values["plan"], counts: files.map(\.pages)) {
+            editPages { $0 = plan.map { PageItem(file: files[$0.file].id, page: $0.page, turn: $0.turn) } }
+        }
+    }
+
+    /// The arrangement as the tool's `plan` setting. Files whose pages were never listed are used whole.
+    private var pagePlan: String {
+        let at = Dictionary(uniqueKeysWithValues: files.enumerated().map { ($1.id, $0) })
+        let listed = pageItems.compactMap { p in at[p.file].map { Toolbox.PagePlan(file: $0, page: p.page, turn: p.turn) } }
+        let whole = files.enumerated().filter { pdfs[$1.id] == nil }.map { "\($0.offset + 1):*" }
+        return ([Toolbox.PagePlan.text(listed)] + whole).filter { !$0.isEmpty }.joined(separator: ",")
     }
 
     // MARK: Output
@@ -228,6 +320,8 @@ final class ToolSession: ObservableObject, Identifiable {
             try? FileManager.default.removeItem(at: staging)
         }
         let inputs = files.map(\.url)
+        var values = values
+        if pagesEdited { values["plan"] = pagePlan }
         let context = JobContext(
             workDir: app.workDir,
             log: { line in Task { @MainActor in app.log(line) } },

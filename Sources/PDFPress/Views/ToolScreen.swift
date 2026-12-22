@@ -73,7 +73,7 @@ struct ToolScreen: View {
             case .pages: PagePicker(session: session)
             case .organizer: PageOrganizer(session: session)
             case .preview: PreviewPane(session: session)
-            default: FileList(session: session)
+            default: FileBoard(session: session)
             }
         }
     }
@@ -91,6 +91,11 @@ struct ToolScreen: View {
                     Text(session.status).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Stop") { session.cancel() }
+                }
+            } else if let name = session.preparing {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Getting the pages of \(name)").font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             } else if !missing.isEmpty {
                 Text("\(missing.map(\.name).joined(separator: " and ")) \(missing.count == 1 ? "needs" : "need") to be installed first.")
@@ -135,76 +140,6 @@ struct DropPlaceholder: View {
                 .foregroundStyle(targeted ? session.tool.category.tint : Color.secondary.opacity(0.35))
                 .padding(20)
         }
-    }
-}
-
-struct FileList: View {
-    @ObservedObject var session: ToolSession
-
-    var body: some View {
-        VStack(spacing: 0) {
-            List(selection: $session.selection) {
-                ForEach(Array(session.files.enumerated()), id: \.element.id) { i, file in
-                    FileRow(number: session.isOrdered ? i + 1 : nil, file: file, showsWeek: session.canSmartSort)
-                        .tag(file.id)
-                        .contextMenu {
-                            if session.isOrdered {
-                                Button("Move to Top") { session.move(from: [i], to: 0) }
-                                Button("Move to Bottom") { session.move(from: [i], to: session.files.count) }
-                            }
-                            Button("Open") { NSWorkspace.shared.open(file.url) }
-                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
-                            Divider()
-                            Button("Remove") { session.remove(session.selection.contains(file.id) ? session.selection : [file.id]) }
-                        }
-                }
-                .onMove(perform: session.isOrdered ? { session.move(from: $0, to: $1) } : nil)
-            }
-            .disabled(session.running)
-            .onDeleteCommand { session.remove(session.selection) }
-            Divider()
-            HStack {
-                Text(plural(session.files.count, "file") + (session.files.allSatisfy { $0.pages > 0 } ? " · \(plural(session.totalPages, "page"))" : ""))
-                Spacer()
-                Text(session.isOrdered ? "Drag to reorder. Delete removes." : "Delete removes the selected files.")
-            }
-            .font(.caption).foregroundStyle(.secondary)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-        }
-    }
-}
-
-private struct FileRow: View {
-    let number: Int?
-    let file: FileEntry
-    let showsWeek: Bool
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if let number {
-                Text("\(number)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
-            }
-            Image(nsImage: NSWorkspace.shared.icon(forFile: file.url.path)).resizable().frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).lineLimit(1).truncationMode(.middle)
-                if let error = file.error {
-                    Text(error).font(.caption).foregroundStyle(.red).lineLimit(2)
-                } else if !file.title.isEmpty {
-                    Text(file.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 8)
-            if file.locked { Image(systemName: "lock.fill").foregroundStyle(.orange).help("Locked with a password") }
-            if showsWeek, let n = file.number {
-                Text("#\(n)").font(.caption.weight(.semibold)).monospacedDigit()
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule())
-                    .help("Week, Module or Lecture number, used by Smart Sort")
-            }
-            Text(file.pages > 0 ? plural(file.pages, "page") : file.url.sizeText)
-                .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
     }
 }
 

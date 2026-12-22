@@ -22,6 +22,7 @@ run() {
 export -f run
 run merge 0 6 merge --set name=All --set text=true --set individual=true "$T/notes.docx" "$T/costs.csv" "$T/photo.png" "$T/Week 2.html"
 cp "$T/out/merge/Merged/All.pdf" "$T/all.pdf" || exit 1
+cp "$T/all.pdf" "$T/all2.pdf"
 "$APP" --out "$T/locked" --tool protect --set password=a --set confirm=a "$T/all.pdf" > /dev/null 2>&1
 mv "$T/locked/Protected/all - protected.pdf" "$T/locked.pdf" || { echo "FAIL  protect"; exit 1; }
 { xargs -P 4 -I{} bash -c 'run {}' <<'L'
@@ -31,6 +32,9 @@ split-pages 0 1 split --set pages=1,3- "$T/all.pdf"
 split-bookmarks 0 4 split --set mode=bookmarks "$T/all.pdf"
 split-bad-page 1 0 split --set pages=99 "$T/all.pdf"
 organize 0 1 organize --set plan=2@90,1 "$T/all.pdf"
+organize-two 0 1 organize --set plan=2:1@90,1,2:2 "$T/all.pdf" "$T/all2.pdf"
+merge-plan 0 1 merge --set odd=true --set plan=2:*,1:2@180 "$T/all.pdf" "$T/photo.png"
+merge-bad-plan 1 0 merge-pdf --set plan=3:1 "$T/all.pdf" "$T/all2.pdf"
 compress 0 1 compress --set level=extreme "$T/all.pdf"
 compress-limit 0 1 compress --set level=target --set limit=0.02 "$T/all.pdf"
 repair 0 1 repair "$T/all.pdf"

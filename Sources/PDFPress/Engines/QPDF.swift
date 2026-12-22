@@ -25,8 +25,13 @@ struct Bookmark: Sendable {
 
 /// qpdf changes the structure of a PDF without touching its contents, so nothing loses quality.
 enum QPDF {
-    static func merge(_ files: [URL], to out: URL, context: JobContext) async throws {
-        try await run(["--empty", "--pages"] + files.map(\.path) + ["--", out.path], context: context)
+    /// Joins pages of several files. `pages` are qpdf page lists such as "1-3,5"; `turns` maps
+    /// degrees to the pages of the result (from 1) to turn that far.
+    static func assemble(_ parts: [(file: URL, pages: String)], turns: [Int: [Int]] = [:], to out: URL, context: JobContext) async throws {
+        let rotate = turns.sorted { $0.key < $1.key }.map { "--rotate=+\($0.key):" + $0.value.map(String.init).joined(separator: ",") }
+        let args = ["--empty"] + rotate + ["--pages"] + parts.flatMap { [$0.file.path, $0.pages] } + ["--", out.path]
+        // Very long lists don't fit on a command line.
+        if parts.count > 300 { try await runPrivately(args, context: context) } else { try await run(args, context: context) }
     }
 
     /// Replaces the file's bookmarks. macOS's PDF writer drops them, so they're put in here.

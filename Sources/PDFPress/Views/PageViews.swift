@@ -24,6 +24,7 @@ private struct Thumbnail: View {
     let page: Int
     var turn = 0
     var label: String
+    var detail = ""
     var selected = false
     var tint = Color.accentColor
     @State private var image: CGImage?
@@ -44,16 +45,17 @@ private struct Thumbnail: View {
             .background(selected ? tint.opacity(0.2) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? tint : .clear, lineWidth: 2))
             Text(label).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            if !detail.isEmpty { Text(detail).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle).frame(maxWidth: 140) }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
+        .accessibilityLabel(detail.isEmpty ? label : "\(label), \(detail)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .task(id: page) { image = await maker.image(page) }
     }
 }
 
-private let grid = [GridItem(.adaptive(minimum: 144), spacing: 12)]
+let cardGrid = [GridItem(.adaptive(minimum: 144), spacing: 12, alignment: .top)]
 
 /// Split: every page, clickable while picking pages to take out.
 struct PagePicker: View {
@@ -67,7 +69,7 @@ struct PagePicker: View {
             ScrollView {
                 if file.locked { LockedNotice() }
                 if let maker {
-                    LazyVGrid(columns: grid, spacing: 14) {
+                    LazyVGrid(columns: cardGrid, spacing: 14) {
                         ForEach(0..<file.pages, id: \.self) { p in
                             Thumbnail(maker: maker, page: p, label: "\(p + 1)", selected: picking && picked.contains(p), tint: session.tool.category.tint)
                                 .onTapGesture {
@@ -84,86 +86,75 @@ struct PagePicker: View {
     }
 }
 
-/// Organize: drag to reorder, rotate or delete the selected pages.
+/// Every page of every file: drag to reorder, rotate or delete the selected ones.
 struct PageOrganizer: View {
     @ObservedObject var session: ToolSession
-    @State private var maker: ThumbnailMaker?
-    @State private var items: [Item] = []
+    @State private var makers: [UUID: ThumbnailMaker] = [:]
     @State private var picked = Set<UUID>()
     @State private var over: UUID?
 
-    struct Item: Identifiable, Equatable { let id = UUID(); var plan: Toolbox.PagePlan }
+    private var unusable: [FileEntry] { session.files.filter { $0.locked || $0.error != nil } }
 
     var body: some View {
+        let items = session.pageItems
+        let names = Dictionary(uniqueKeysWithValues: session.files.map { ($0.id, $0.url.stem) })
         VStack(spacing: 0) {
             HStack {
                 Button { turn(-90) } label: { Label("Rotate Left", systemImage: "rotate.left") }.disabled(picked.isEmpty)
                 Button { turn(90) } label: { Label("Rotate Right", systemImage: "rotate.right") }.disabled(picked.isEmpty)
                 Button(role: .destructive) { delete() } label: { Label("Delete", systemImage: "trash") }.disabled(picked.isEmpty || picked.count == items.count)
                 Spacer()
-                Text(picked.isEmpty ? "Click pages to select, drag to reorder" : "\(picked.count) selected").font(.callout).foregroundStyle(.secondary)
-                Button("Reset") { reset() }
+                Text(picked.isEmpty ? "Click to select, drag to reorder" : "\(picked.count) selected")
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Button("Reset") { picked = []; session.resetPages() }.disabled(!session.pagesEdited)
             }
-            .disabled(session.running)
             .padding(12)
             Divider()
             ScrollView {
-                if session.files.first?.locked == true { LockedNotice() }
-                if let maker {
-                    LazyVGrid(columns: grid, spacing: 14) {
-                        ForEach(items) { item in
-                            Thumbnail(maker: maker, page: item.plan.page, turn: item.plan.turn, label: "Page \(item.plan.page + 1)",
+                ForEach(unusable) { f in
+                    Label(f.locked ? "\(f.name) is locked. Remove its password with Unlock PDF first." : "\(f.name): \(f.error ?? "")",
+                          systemImage: f.locked ? "lock.fill" : "exclamationmark.triangle.fill")
+                        .font(.callout).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18).padding(.top, 12)
+                }
+                LazyVGrid(columns: cardGrid, alignment: .leading, spacing: 14) {
+                    ForEach(items) { item in
+                        if let maker = makers[item.file] {
+                            Thumbnail(maker: maker, page: item.page, turn: item.turn, label: "Page \(item.page + 1)",
+                                      detail: session.files.count > 1 ? names[item.file] ?? "" : "",
                                       selected: picked.contains(item.id) || over == item.id, tint: session.tool.category.tint)
                                 .onTapGesture { if picked.remove(item.id) == nil { picked.insert(item.id) } }
-                                .draggable(item.id.uuidString)
-                                .dropDestination(for: String.self) { ids, _ in drop(ids.first, on: item) } isTargeted: { over = $0 ? item.id : (over == item.id ? nil : over) }
+                                .reorderable(item.id, session: session, over: $over) { move($0, on: item.id) }
                         }
                     }
-                    .padding(18)
+                    AddCard(session: session, over: $over) { move($0, on: nil) }
                 }
+                .padding(18)
             }
         }
+        .disabled(session.running)
         .onDeleteCommand(perform: delete)
-        .task(id: "\(session.files.first?.id.uuidString ?? "")\(session.files.first?.pages ?? 0)") {
-            guard let f = session.files.first else { return }
-            maker = ThumbnailMaker(f.url)
-            // Coming back to this tool keeps the changes made earlier.
-            if let saved = try? Toolbox.PagePlan.parse(session.values["plan"], count: max(f.pages, 1)), !saved.isEmpty {
-                items = saved.map { Item(plan: $0) }
-            } else {
-                reset()
-            }
+        .onChange(of: Set(session.files.map(\.id)), initial: true) { session.preparePages() }
+        .onChange(of: session.pdfs, initial: true) { _, pdfs in
+            for (id, url) in pdfs where makers[id] == nil { makers[id] = ThumbnailMaker(url) }
         }
-        .onChange(of: items) { _, new in session.values["plan"] = Toolbox.PagePlan.text(new.map(\.plan)) }
-    }
-
-    private func reset() {
-        picked = []
-        items = (0..<(session.files.first?.pages ?? 0)).map { Item(plan: .init(page: $0, turn: 0)) }
+        .onDisappear { session.stopPreparing() }
     }
 
     private func turn(_ by: Int) {
-        for i in items.indices where picked.contains(items[i].id) { items[i].plan.turn = (items[i].plan.turn + by + 360) % 360 }
+        session.editPages { items in
+            for i in items.indices where picked.contains(items[i].id) { items[i].turn = (items[i].turn + by + 360) % 360 }
+        }
     }
 
     private func delete() {
-        guard picked.count < items.count else { return }
-        items.removeAll { picked.contains($0.id) }
+        guard !picked.isEmpty, picked.count < session.pageItems.count else { return }
+        session.editPages { $0.removeAll { picked.contains($0.id) } }
         picked = []
     }
 
-    /// Dropping on a page puts the dragged page (or the whole selection) in its place.
-    private func drop(_ id: String?, on target: Item) -> Bool {
-        guard let id = id.flatMap(UUID.init(uuidString:)), id != target.id, let from = items.firstIndex(where: { $0.id == id }),
-              let to = items.firstIndex(of: target) else { return false }
-        let moving = picked.contains(id) ? items.filter { picked.contains($0.id) } : [items[from]]
-        guard !moving.contains(target) else { return false }
-        withAnimation {
-            items.removeAll { moving.contains($0) }
-            let at = items.firstIndex(of: target)! + (from < to ? 1 : 0)
-            items.insert(contentsOf: moving, at: at)
-        }
-        return true
+    private func move(_ id: UUID, on target: UUID?) {
+        session.editPages { $0.place(id, with: picked, on: target) }
     }
 }
 
@@ -207,6 +198,7 @@ struct PreviewPane: View {
                 } else {
                     Text(file?.name ?? "").lineLimit(1).truncationMode(.middle)
                 }
+                Button { session.openPanel() } label: { Label("Add Files", systemImage: "plus") }.disabled(session.running)
                 Spacer()
                 if let n = file?.pages, n > 1 {
                     Button { page -= 1 } label: { Image(systemName: "chevron.left") }.disabled(page == 0).accessibilityLabel("Previous page")

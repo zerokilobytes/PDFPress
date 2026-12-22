@@ -5,7 +5,7 @@ import AppKit
 ///     PDFPress --snapshot home.png
 ///     PDFPress --snapshot watermark.png --open watermark [--set angle=30]... [--run] [--dark] <file>...
 ///
-/// `--run` runs the tool first and shows its results. Saved settings aren't read or changed.
+/// `--grid` and `--pages` pick the view of the files. `--run` runs the tool first and shows its results. Saved settings aren't read or changed.
 @MainActor
 enum Snapshot {
     static func startIfAsked() {
@@ -38,7 +38,10 @@ enum Snapshot {
             AppModel.shared.open(tool, adding: files)
             let session = AppModel.shared.current!
             for (k, v) in sets { session.values[k] = v }
+            if args.contains("--pages") { session.showsPages = true }
+            UserDefaults.standard.setVolatileDomain(["filesAsGrid": args.contains("--grid")], forName: UserDefaults.argumentDomain)
             try? await Task.sleep(for: .seconds(2))
+            while session.preparing != nil { try? await Task.sleep(for: .seconds(0.2)) }
             if args.contains("--run") { await session.run() }
         }
         try? await Task.sleep(for: .seconds(1.5))

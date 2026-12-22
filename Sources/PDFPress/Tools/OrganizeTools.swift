@@ -36,6 +36,7 @@ extension Toolbox {
                                       help: "Saved in Individual PDFs/.", section: "Also save"))
         }
         options += [
+            ToolOption(key: "plan", label: "", kind: .hidden),
             ToolOption(key: "text", label: "Text file (.txt)", kind: .toggle, initial: "false", section: "Also save"),
             ToolOption(key: "word", label: "Word document (.docx)", kind: .toggle, initial: "false", section: "Also save"),
         ]
@@ -71,22 +72,9 @@ extension Toolbox {
 
         // 2. Join them.
         ctx.status("Merging \(plural(parts.count, "file"))")
-        var queue: [URL] = [], starts: [Int] = [], total = 0
-        for p in parts {
-            if v.bool("odd"), total % 2 == 1, let last = try PDFDocument.open(queue.last!).lastPage {
-                queue.append(try blankPage(last.displaySize, ctx))
-                total += 1
-            }
-            starts.append(total)
-            queue.append(p.url)
-            total += p.pages
-        }
+        let plan = try PagePlan.parse(v["plan"], counts: parts.map(\.pages))
         var current = ctx.scratch("pdf")
-        if queue.count == 1 {
-            try FileManager.default.copyItem(at: queue[0], to: current)
-        } else {
-            try await QPDF.merge(queue, to: current, context: ctx)
-        }
+        let (total, places) = try await assemble(parts, plan: plan, rightHand: v.bool("odd"), to: current, context: ctx)
         ctx.progress(2 / Double(steps))
 
         // 3. Page size and bookmarks.
@@ -97,10 +85,7 @@ extension Toolbox {
             current = fitted
         }
         if v.bool("bookmarks"), parts.count > 1 {
-            // Each file's own bookmarks go underneath.
-            let marks = try parts.enumerated().map { i, p in
-                Bookmark(title: p.name, page: starts[i], children: Bookmark.read(try PDFDocument.open(p.url)) { $0 + starts[i] })
-            }
+            let marks = try bookmarks(parts, plan: plan, places: places)
             try await QPDF.setBookmarks(marks, in: current, context: ctx)
         }
         ctx.progress(3 / Double(steps))
@@ -157,6 +142,44 @@ extension Toolbox {
         }
         report.headline = "\(plural(parts.count, "file")) merged into one PDF"
         return report
+    }
+
+    /// Writes the planned pages and returns the page count and where each planned page ended up.
+    /// With `rightHand`, a blank page goes in wherever another file would start on a left-hand page.
+    private static func assemble(_ parts: [(name: String, url: URL, pages: Int)], plan: [PagePlan], rightHand: Bool,
+                                 to out: URL, context: JobContext) async throws -> (total: Int, places: [Int]) {
+        var queue: [(file: URL, pages: String)] = [], turns: [Int: [Int]] = [:], places: [Int] = [], total = 0
+        var run: [Int] = []
+        for (i, p) in plan.enumerated() {
+            let newFile = i == 0 || plan[i - 1].file != p.file
+            if rightHand, newFile, total % 2 == 1 {
+                let last = plan[i - 1]
+                var size = try PDFDocument.open(parts[last.file].url).page(at: last.page)?.displaySize ?? CGSize(width: 612, height: 792)
+                if last.turn % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
+                queue.append((try blankPage(size, context), "1"))
+                total += 1
+            }
+            run.append(p.page + 1)
+            places.append(total)
+            total += 1
+            if p.turn != 0 { turns[p.turn, default: []].append(total) }
+            if i + 1 == plan.count || plan[i + 1].file != p.file {
+                queue.append((parts[p.file].url, run.map(String.init).joined(separator: ",")))
+                run = []
+            }
+        }
+        try await QPDF.assemble(queue, turns: turns, to: out, context: context)
+        return (total, places)
+    }
+
+    /// A bookmark for each file at its first page, with the file's own bookmarks underneath.
+    private static func bookmarks(_ parts: [(name: String, url: URL, pages: Int)], plan: [PagePlan], places: [Int]) throws -> [Bookmark] {
+        try parts.enumerated().compactMap { i, part -> Bookmark? in
+            var at: [Int: Int] = [:]
+            for (p, place) in zip(plan, places) where p.file == i && at[p.page] == nil { at[p.page] = place }
+            guard let first = at.values.min() else { return nil }
+            return Bookmark(title: part.name, page: first, children: Bookmark.read(try PDFDocument.open(part.url)) { at[$0] })
+        }.sorted { $0.page < $1.page }
     }
 
     private static func blankPage(_ size: CGSize, _ context: JobContext) throws -> URL {
@@ -240,44 +263,53 @@ extension Toolbox {
 
     // MARK: Organize
 
-    /// One page in the organizer: where it came from and how far it was turned.
+    /// One page of the result: which file and page it comes from and how far it's turned.
     struct PagePlan: Equatable, Sendable {
+        var file = 0
         var page: Int
-        var turn: Int
-        /// "3@90,1" → page 3 turned right, then page 1.
-        static func parse(_ text: String, count: Int) throws -> [PagePlan] {
-            try text.split(separator: ",").map { part in
-                let bits = part.split(separator: "@")
-                guard let n = bits.first.flatMap({ Int($0) }), (1...count).contains(n) else { throw ToolError("Page \(part) doesn't exist") }
-                return PagePlan(page: n - 1, turn: bits.count > 1 ? Int(bits[1]) ?? 0 : 0)
+        var turn = 0
+
+        /// "3@90,2:1,3:*" → page 3 of the first file turned right, page 1 of the second, all of the third.
+        /// Nothing means every page in order.
+        static func parse(_ text: String, counts: [Int]) throws -> [PagePlan] {
+            func all(_ f: Int) -> [PagePlan] { (0..<counts[f]).map { PagePlan(file: f, page: $0) } }
+            if text.trimmingCharacters(in: .whitespaces).isEmpty { return counts.indices.flatMap(all) }
+            return try text.split(separator: ",").flatMap { part -> [PagePlan] in
+                var rest = part.trimmingCharacters(in: .whitespaces)[...], file = 1
+                if let colon = rest.firstIndex(of: ":") {
+                    file = Int(rest[..<colon]) ?? 0
+                    rest = rest[rest.index(after: colon)...]
+                }
+                guard counts.indices.contains(file - 1) else { throw ToolError("“\(part)”: there is no such file") }
+                if rest == "*" { return all(file - 1) }
+                let bits = rest.split(separator: "@")
+                guard let n = bits.first.flatMap({ Int($0) }), n >= 1, n <= counts[file - 1] else { throw ToolError("Page \(part) doesn't exist") }
+                let turn = bits.count > 1 ? Int(bits[1]) ?? -1 : 0
+                guard [0, 90, 180, 270].contains(turn) else { throw ToolError("“\(part)”: pages turn by 90, 180 or 270") }
+                return [PagePlan(file: file - 1, page: n - 1, turn: turn)]
             }
         }
+
         static func text(_ plan: [PagePlan]) -> String {
-            plan.map { $0.turn == 0 ? "\($0.page + 1)" : "\($0.page + 1)@\($0.turn)" }.joined(separator: ",")
+            plan.map { ($0.file == 0 ? "" : "\($0.file + 1):") + "\($0.page + 1)" + ($0.turn == 0 ? "" : "@\($0.turn)") }.joined(separator: ",")
         }
     }
 
     static let organizePDF = PDFTool(
-        id: "organize", title: "Organize Pages", blurb: "Reorder, rotate and delete pages by hand.",
-        icon: "rectangle.grid.2x2.fill", category: .organize, accepts: pdf, layout: .organizer, folder: "Organized", action: "Save PDF",
+        id: "organize", title: "Organize Pages", blurb: "Reorder, rotate and delete pages, or mix pages of several PDFs.",
+        icon: "rectangle.grid.2x2.fill", category: .organize, accepts: pdf, layout: .organizer, requires: ["qpdf"],
+        folder: "Organized", action: "Save PDF",
         options: [ToolOption(key: "plan", label: "", kind: .hidden)]
     ) { job in
-        try await eachFile(job) { file, ctx in
-            let doc = try PDFDocument.open(file)
-            let plan = try PagePlan.parse(job.values["plan"], count: doc.pageCount)
-            guard !plan.isEmpty else { throw ToolError("Every page was deleted. Keep at least one.") }
-            let result = try doc.subset(plan.map(\.page))
-            for (i, p) in plan.enumerated() where p.turn != 0 {
-                if let page = result.page(at: i) { page.rotation = (page.rotation + p.turn + 360) % 360 }
-            }
-            let out = try job.output("\(file.stem) - organized", "pdf")
-            try result.save(out)
-            try await QPDF.keepBookmarks(from: doc, in: out, context: ctx) { old in plan.firstIndex { $0.page == old } }
-            return [ToolOutput(url: out, note: "\(plural(plan.count, "page")) · \(out.sizeText)")]
-        }
+        guard let first = job.files.first else { throw ToolError("Add a PDF first") }
+        let parts = try job.files.map { (name: $0.stem, url: $0, pages: try PDFDocument.open($0).pageCount) }
+        let plan = try PagePlan.parse(job.values["plan"], counts: parts.map(\.pages))
+        let out = try job.output("\(first.stem) - organized", "pdf")
+        job.context.status("Arranging \(plural(plan.count, "page"))")
+        let (total, places) = try await assemble(parts, plan: plan, rightHand: false, to: out, context: job.context)
+        let marks = try bookmarks(parts, plan: plan, places: places)
+        // One file keeps its own bookmarks; several get one each, like a merge.
+        try await QPDF.setBookmarks(parts.count > 1 ? marks : marks.first?.children ?? [], in: out, context: job.context)
+        return ToolReport(outputs: [ToolOutput(url: out, note: "\(plural(total, "page")) · \(out.sizeText)")])
     }
-}
-
-private extension PDFDocument {
-    var lastPage: PDFPage? { page(at: pageCount - 1) }
 }

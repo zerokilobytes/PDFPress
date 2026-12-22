@@ -35,7 +35,8 @@ Pick a tool, drop files in, choose the settings, and click the button. You can a
 ### Good to know
 
 - **Quality is your choice.** Compress has four levels, custom resolution and quality sliders, and **Fit a size limit**, which uses the best quality that stays under the size you set. If a file can't get smaller, you get it back unchanged. Merge has the same levels.
-- **Smart Sort** puts files in course order when you merge: it reads "Week 3", "Module 1" or "Lecture 2" from the first page or the file name. Drag files to change the order.
+- **Smart Sort** puts files in course order when you merge: it reads "Week 3", "Module 1" or "Lecture 2" from the first page or the file name.
+- **List, Grid or Pages.** See your files as a list or as picture cards, and drag them into order. When merging, **Pages** shows every page of every file, so you can move, rotate or delete single pages before you merge. The **+** card adds more files.
 - **Bookmarks.** A merged PDF gets a bookmark for each file, with that file's own bookmarks underneath.
 - **Your originals are never changed.** Results go in a folder named after the tool, next to your files, such as `Compressed/` or `Merged/`. Running a tool again replaces its earlier result there.
 - **Continue With** passes the result on to another tool, for example merge, then compress, then protect.
