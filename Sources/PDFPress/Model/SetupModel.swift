@@ -16,19 +16,21 @@ struct Dependency: Identifiable, Equatable {
 }
 
 /// Tracks which tools are installed and runs the setup wizard's installs.
-/// Convert and Merge stay locked until `isReady`.
+/// A tool stays locked until everything in its `requires` is installed.
 @MainActor
 final class SetupModel: ObservableObject {
     static let shared = SetupModel()
 
-    /// Everything the converters and exporters run. Add new tools here.
+    /// Everything the tools run. Add new tools here.
     static let dependencies: [Dependency] = [
-        Dependency(id: "libreoffice", name: "LibreOffice", purpose: "Converts PowerPoint, Word, Excel and images to PDF",
+        Dependency(id: "libreoffice", name: "LibreOffice", purpose: "Converts between PDF and PowerPoint, Word and Excel",
                    downloadSize: "about 300 MB", tools: ["soffice"], brewArgs: ["install", "--cask", "libreoffice"]),
-        Dependency(id: "poppler", name: "Poppler", purpose: "Merges PDFs, extracts their text and renders pages for Word",
-                   downloadSize: "about 30 MB", tools: ["pdfunite", "pdftotext", "pdftoppm"], brewArgs: ["install", "poppler"]),
-        Dependency(id: "ghostscript", name: "Ghostscript", purpose: "Makes the smaller copies",
+        Dependency(id: "poppler", name: "Poppler", purpose: "Extracts text and makes pictures of pages",
+                   downloadSize: "about 30 MB", tools: ["pdftotext", "pdftoppm", "pdfimages"], brewArgs: ["install", "poppler"]),
+        Dependency(id: "ghostscript", name: "Ghostscript", purpose: "Compresses and repairs PDFs, makes PDF/A",
                    downloadSize: "about 50 MB", tools: ["gs"], brewArgs: ["install", "ghostscript"]),
+        Dependency(id: "qpdf", name: "qpdf", purpose: "Merges PDFs, keeps bookmarks and sets passwords",
+                   downloadSize: "about 3 MB", tools: ["qpdf"], brewArgs: ["install", "qpdf"]),
     ]
 
     static let homebrewInstallCommand =
@@ -53,8 +55,11 @@ final class SetupModel: ObservableObject {
     var isReady: Bool { deps.allSatisfy { $0.status == .installed } }
     var missing: [Dependency] { deps.filter { $0.status != .installed } }
 
+    func missing(for tool: PDFTool) -> [Dependency] { missing.filter { tool.requires.contains($0.id) } }
+
     init() {
         refresh()
+        showWizard = !isReady
     }
 
     /// Re-checks what's installed. Called at launch, when the app becomes active and after installs.
@@ -68,7 +73,6 @@ final class SetupModel: ObservableObject {
                 deps[i].status = .missing
             }
         }
-        if !isReady { showWizard = true }
     }
 
     /// Installs every missing tool with Homebrew, one after another.

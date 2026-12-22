@@ -5,43 +5,49 @@
 <h1 align="center">PDF Press</h1>
 
 <p align="center">
-  A small, free Mac app that turns a pile of slides, documents and PDFs into one ordered PDF,<br>
-  plus smaller copies and a text version. Everything runs on your Mac. Nothing is uploaded.
+  A free PDF toolbox for the Mac: merge anything into one PDF, compress, split, convert, sign, protect and more.<br>
+  Everything runs on your Mac. Your files are never uploaded.
 </p>
 
 <p align="center">
-  <img src="docs/3-done.png" width="760" alt="PDF Press after merging five files">
+  <img src="docs/1-home.png" width="820" alt="PDF Press home screen with all tools">
 </p>
 
-## What it does
+## Tools
 
-1. **Drop** files or a whole folder: PowerPoint, Word, Excel, images and PDFs.
-2. **Sort.** PDF Press reads each title slide for "Week 3", "Module 1", "Lecture 2" and so on, and puts the files in that order. It falls back to the file name when a title has no number. Review guides go first, and cheat sheets and examples go after their lecture. Drag rows to fine-tune.
-3. **① Convert** saves every file as its own PDF.
-4. **② Merge** joins them in list order. You can also make a smaller copy, a smallest copy, a `.txt` with the text of every page, and a Word document.
-
-Nothing runs until you click a step, and the window shows progress for each file.
-
-| Drop files | Ready to merge |
+| | |
 |---|---|
-| ![Empty window](docs/1-empty.png) | ![Files added and sorted](docs/2-files-added.png) |
+| **Merge & Organize** | **Merge Anything to PDF** (Word, PowerPoint, Excel, pictures, web pages and PDFs in one go), Merge PDF, Split PDF, Organize Pages |
+| **Compress & Repair** | Compress PDF, Repair PDF, Recognize Text (OCR), PDF to PDF/A |
+| **Convert to PDF** | Word, PowerPoint, Excel, Images, Web Page |
+| **Convert from PDF** | Word, PowerPoint, Excel, Images, Text, Markdown |
+| **Edit Pages** | Rotate, Page Numbers, Watermark, Crop, Sign |
+| **Security** | Protect (AES-256), Unlock (with the password), Redact |
 
-### Where the files go
+Pick a tool, drop files in, choose the settings, and click the button. You can also drop files straight onto a tool's card, or onto the Dock icon.
 
-By default the results go in the folder your files came from. If you dropped a folder, they go in that folder. You can pick another folder with **Change…**.
+| Merge anything | Choose the quality |
+|---|---|
+| ![Merging four kinds of files](docs/2-merge.png) | ![Compression choices](docs/3-compress.png) |
+| **See it before you save** | **Work with pages** |
+| ![Watermark with live preview](docs/5-watermark.png) | ![Reordering pages](docs/6-organize.png) |
 
-```
-Intro to Networking/
-├── Individual PDFs/            ← ① one PDF per file
-├── Merged/                     ← ② the merged PDF and its smaller copies
-│   ├── Intro to Networking.pdf
-│   ├── Intro to Networking - small.pdf
-│   ├── Intro to Networking - smallest.pdf
-│   └── Intro to Networking.docx    ← Word: each page as a picture plus its text
-└── Intro to Networking.txt     ← text of every page, with "===== Page N =====" markers
-```
+### Good to know
 
-Running a step again replaces its earlier output instead of making copies. Your toggles are remembered for next time.
+- **Quality is your choice.** Compress has four levels, custom resolution and quality sliders, and **Fit a size limit**, which uses the best quality that stays under the size you set. If a file can't get smaller, you get it back unchanged. Merge has the same levels.
+- **Smart Sort** puts files in course order when you merge: it reads "Week 3", "Module 1" or "Lecture 2" from the first page or the file name. Drag files to change the order.
+- **Bookmarks.** A merged PDF gets a bookmark for each file, with that file's own bookmarks underneath.
+- **Your originals are never changed.** Results go in a folder named after the tool, next to your files, such as `Compressed/` or `Merged/`. Running a tool again replaces its earlier result there.
+- **Continue With** passes the result on to another tool, for example merge, then compress, then protect.
+
+### Limits
+
+- **PDF to Word** gives you a picture of each page with its editable text below. It doesn't rebuild the layout.
+- **PDF to Excel** finds columns from the gaps between words, so check tables with empty cells.
+- **Sign** places a picture of your signature. It isn't a certificate-based digital signature.
+- **Redact** turns pages with a match into pictures so nothing is left underneath. It can't find words inside photos, so read the result before you share it.
+- **OCR** can take a few minutes the first time, while macOS prepares its text recognition.
+- **PDF/A** files haven't been checked with an official validator. If someone requires PDF/A, check yours with theirs.
 
 ## Install
 
@@ -73,7 +79,7 @@ The build is universal, so it runs on both Apple Silicon and Intel Macs. It need
 
 ### 2. Let the setup wizard install the tools
 
-PDF Press uses free command-line tools from [Homebrew](https://brew.sh). On first launch, if any are missing, a setup wizard walks you through installing them, with live progress. Convert and Merge stay locked until everything is installed. You can reopen it anytime with **PDF Press → Check Tools…**.
+PDF Press uses free command-line tools from [Homebrew](https://brew.sh). On first launch, if any are missing, a setup wizard walks you through installing them, with live progress. Tools that need something missing stay locked until it's installed; the rest work right away. You can reopen it anytime with **PDF Press → Check Tools…**.
 
 <p align="center">
   <img src="docs/4-setup.png" width="520" alt="Setup wizard">
@@ -82,11 +88,14 @@ PDF Press uses free command-line tools from [Homebrew](https://brew.sh). On firs
 - **Homebrew:** if you don't have it, **Open in Terminal** runs Homebrew's installer there, because it asks for your Mac password. When it finishes, switch back to PDF Press and it notices on its own.
 - **Tools:** **Install** runs Homebrew for each missing tool, one at a time.
 
-| Tool | Size | Used for |
+| Engine | Size | Used for |
 |---|---|---|
-| LibreOffice | about 300 MB | Converting PowerPoint, Word, Excel and images to PDF |
-| Poppler (`pdfunite`, `pdftotext`) | about 30 MB | Merging PDFs and extracting text |
-| Ghostscript (`gs`) | about 50 MB | Making the smaller copies |
+| LibreOffice | about 300 MB | Converting Word, PowerPoint and Excel, and PDF to PowerPoint |
+| Poppler | about 30 MB | Text, Word, Excel and pictures from PDFs |
+| Ghostscript | about 50 MB | Compress, Repair and PDF/A |
+| qpdf | about 3 MB | Merging, bookmarks and passwords |
+
+Pictures, web pages, OCR, page editing and redaction use what's built into macOS.
 
 Prefer the command line? This does the same thing:
 
@@ -95,67 +104,54 @@ brew install --cask libreoffice
 ```
 
 ```bash
-brew install poppler ghostscript
+brew install poppler ghostscript qpdf
 ```
 
-## Tips
-
-- **Drop onto the Dock icon** to add files without opening the window first.
-- **Right-click a row** to move it to the top or bottom, show it in Finder, or remove it.
-- Press **Delete** to remove the selected rows. Press **⌘O** to add files.
-- **Show Log** (bottom right) shows exactly what each tool printed, which helps when a file won't convert.
-- The **smallest** copy lowers image quality a lot. Use the **smaller** copy if you'll zoom into diagrams.
-- Text inside pictures isn't in the `.txt`. It only contains text you could select in the PDF.
-- The **Word document** puts a picture of each page next to its editable text, so slides keep their look. It starts each page with a "Page N" heading, so Word's navigation pane lists the pages. It's about 50–80 KB per page.
-
-## How it works
-
-PDF Press is a SwiftUI app that runs these commands for you:
-
-| Step | Command |
-|---|---|
-| Convert | `soffice --headless --convert-to pdf file.pptx` |
-| Merge | `pdfunite 1.pdf 2.pdf … Merged/name.pdf` |
-| Smaller copy | `gs -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook …` (`/screen` for the smallest) |
-| Text | `pdftotext -layout name.pdf name.txt` |
-| Word | `pdftoppm -jpeg` renders each page, `pdftotext` gets its text, and PDF Press writes the `.docx` itself |
-
-For lecture numbers it reads the first two pages with PDFKit. It only trusts short title lines that start with Week, Module, Lecture, Chapter, Unit or Lesson.
-
-### Project layout
+## For developers
 
 It's a Swift package: open the folder in Xcode to edit and run it, or use `./build.sh` to make the `.app`.
 
 ```
 Sources/PDFPress/
-├── App/          Entry point, window and menus, self-test, README snapshots
-├── Core/         Running tools, the file model, lecture-number ordering
-├── Converters/   File → PDF  (step ①)
-├── Exporters/    Merged PDF → extra outputs  (step ②)
-├── Model/        App state, setup wizard state, Convert and Merge
-└── Views/        Main window, file list, options, setup wizard
-Support/Info.plist      App bundle settings
-Scripts/make_icon.swift Draws the app icon
-build.sh                Builds build/PDF Press.app (add --zip for a release zip)
+├── App/       Entry point, command line, menus, README screenshots
+├── Core/      What a tool is, running programs, page ranges, saving results
+├── Engines/   LibreOffice, Ghostscript, qpdf, Vision, WebKit and file writers
+├── Tools/     Every tool, described in one place each
+├── Model/     The open tool, app state, setup wizard state
+└── Views/     Home, tool screen, options, page grids, preview, setup wizard
+Scripts/       Icon drawing and the tool tests
+build.sh       Builds build/PDF Press.app (add --zip for a release zip)
 ```
 
-### Adding a file type or an output
+**Adding a tool:** describe a `PDFTool` in `Tools/` (title, icon, accepted files, options and a `run` function) and list it in `Toolbox.all`. Its card, options, saved settings and command-line access come from that description.
 
-Conversions and outputs are plug-ins, so new ones don't touch the rest of the app:
+**Adding a file type to merge or convert:** add a `Converter` in `Engines/` and list it in `Converters.all`.
 
-- **A new input type:** add a `Converter` in `Converters/` (it turns one file into a PDF) and list it in `Converters.all`. Dropped files with its extensions are accepted automatically.
-- **A new output:** add an `Exporter` in `Exporters/` and list it in `Exporters.all`. It gets its own toggle under ② Merge, and the setting is remembered. `DocxExporter.swift` is a full example.
-- **A new command-line tool:** add it to `SetupModel.dependencies` so the setup wizard installs it.
+**Adding a command-line engine:** add it to `SetupModel.dependencies` so the setup wizard installs it, and name it in the tool's `requires`.
 
-### Testing without the window
+### Command line
+
+Every tool also runs without a window:
 
 ```bash
-"build/PDF Press.app/Contents/MacOS/PDFPress" --selftest ~/path/to/folder
+"/Applications/PDF Press.app/Contents/MacOS/PDFPress" --list
 ```
 
-This adds the folder, prints the detected order, then runs Convert and Merge, writing into that folder.
+```bash
+"/Applications/PDF Press.app/Contents/MacOS/PDFPress" --tool compress --set level=strong --out ~/Desktop report.pdf
+```
 
-The screenshots in `docs/` were made by launching with `--snapshot-dir <folder>`, which adds **Window → Save Window Snapshot** (⌥⌘S). Add `--simulate-missing brew,libreoffice` to show the setup wizard as if those were missing.
+Don't pass a password you care about with `--set`: other programs on the Mac can see command lines. Use the app for that.
+
+### Tests
+
+```bash
+swift build && Scripts/test_tools.sh
+```
+
+This runs the tools on small files it makes itself and takes about 15 seconds.
+
+The screenshots in `docs/` come from `--snapshot <file.png> --open <tool> <files>`. Add `--simulate-missing brew,libreoffice` to show the setup wizard.
 
 ## License
 

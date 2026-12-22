@@ -1,39 +1,25 @@
 import Foundation
 import PDFKit
 
-/// A Word document of the merged PDF, saved in "Merged/" as "<name>.docx".
-///
-/// Each page becomes a "Page N" heading (so Word's navigation pane lists the pages),
-/// a picture of the page, and the page's text as editable paragraphs.
+/// Writes a Word document from a PDF: for each page a "Page N" heading (so Word's
+/// navigation pane lists the pages), optionally a picture of the page, and its text as
+/// editable paragraphs.
 ///
 /// LibreOffice's own PDF → Word import turns slides into scrambled text, so this
 /// writes the .docx itself: pdftoppm renders the pages, pdftotext gets the text,
 /// and the Office Open XML parts are zipped with macOS's built-in zip.
-struct DocxExporter: Exporter {
-    let id = "makeDocx"
-    let title = "Word document (.docx)"
-    let progressTitle = "Making the Word document"
-    let resultNote = "Word"
-    let defaultEnabled = false
-    let requiredTools = ["pdftoppm", "pdftotext"]
-
+enum DocxWriter {
     /// Longest side of each page picture, in pixels.
     static let imagePixels = 1400
     /// Usable width and height on a US Letter page with 1" margins, in EMU (914400 per inch).
     static let maxWidthEMU = 6_400_000
     static let maxHeightEMU = 7_800_000
 
-    func destination(for input: ExportInput) -> URL {
-        input.mergedFolder.appendingPathComponent(input.baseName).appendingPathExtension("docx")
-    }
-
-    func export(_ input: ExportInput, to destination: URL, context: JobContext) async throws {
+    static func write(_ source: URL, to destination: URL, pictures: Bool, context: JobContext) async throws {
         guard let pdftoppm = Tools.path("pdftoppm"), let pdftotext = Tools.path("pdftotext") else {
             throw ToolError("Poppler (pdftoppm, pdftotext) isn't installed")
         }
-        guard let doc = PDFDocument(url: input.merged), doc.pageCount > 0 else {
-            throw ToolError("Couldn't read the merged PDF")
-        }
+        let doc = try PDFDocument.open(source)
         let pageCount = doc.pageCount
         let fm = FileManager.default
         let root = context.workDir.appendingPathComponent("docx-\(UUID().uuidString)", isDirectory: true)
@@ -43,42 +29,48 @@ struct DocxExporter: Exporter {
         try fm.createDirectory(at: root.appendingPathComponent("_rels"), withIntermediateDirectories: true)
         try fm.createDirectory(at: root.appendingPathComponent("word/_rels"), withIntermediateDirectories: true)
 
-        // 1. Page pictures (80% of the progress bar). pdftoppm -progress prints "page total file".
-        context.log("Rendering \(pageCount) pages for the Word document")
-        let render = await runTool(pdftoppm, [
-            "-progress", "-jpeg", "-jpegopt", "quality=80", "-scale-to", "\(Self.imagePixels)",
-            input.merged.path, media.appendingPathComponent("page").path,
-        ]) { line in
-            let parts = line.split(separator: " ")
-            if parts.count >= 2, let n = Double(parts[0]), let total = Double(parts[1]), total > 0 {
-                context.progress(0.8 * n / total)
+        var images: [String] = []
+        if pictures {
+            // 1. Page pictures (80% of the progress bar). pdftoppm -progress prints "page total file".
+            context.log("Rendering \(pageCount) pages for the Word document")
+            let render = await runTool(pdftoppm, [
+                "-progress", "-jpeg", "-jpegopt", "quality=80", "-scale-to", "\(Self.imagePixels)",
+                source.path, media.appendingPathComponent("page").path,
+            ]) { line in
+                let parts = line.split(separator: " ")
+                if parts.count >= 2, let n = Double(parts[0]), let total = Double(parts[1]), total > 0 {
+                    context.progress(0.8 * n / total)
+                }
             }
-        }
-        // pdftoppm pads the page number to the width of the page count: page-01.jpg, page-001.jpg…
-        let images = try fm.contentsOfDirectory(atPath: media.path)
-            .filter { $0.hasSuffix(".jpg") }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        guard render.ok, images.count == pageCount else {
-            context.log(String(render.output.suffix(1500)))
-            throw ToolError("Couldn't render the pages (got \(images.count) of \(pageCount))")
+            try Task.checkCancellation()
+            // pdftoppm pads the page number to the width of the page count: page-01.jpg, page-001.jpg…
+            images = try fm.contentsOfDirectory(atPath: media.path)
+                .filter { $0.hasSuffix(".jpg") }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            guard render.ok, images.count == pageCount else {
+                context.log(String(render.output.suffix(1500)))
+                throw ToolError("Couldn't render the pages (got \(images.count) of \(pageCount))")
+            }
         }
 
         // 2. Page text. pdftotext ends every page with a form feed.
         let textFile = root.appendingPathComponent("text.txt")
-        _ = await runTool(pdftotext, ["-layout", input.merged.path, textFile.path])
+        _ = await runTool(pdftotext, ["-layout", source.path, textFile.path])
         let pageTexts = ((try? String(contentsOf: textFile, encoding: .utf8)) ?? "").components(separatedBy: "\u{0C}")
         try? fm.removeItem(at: textFile)
 
         // 3. document.xml: heading, picture and text for each page.
         var body = ""
         var rels = ""
-        for (i, image) in images.enumerated() {
+        for i in 0..<pageCount {
             let n = i + 1
             let rid = "rIdImg\(n)"
-            rels += #"<Relationship Id="\#(rid)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/\#(image)"/>"#
-            let size = Self.pictureSize(doc.page(at: i)?.bounds(for: .mediaBox).size ?? CGSize(width: 4, height: 3))
             body += Self.heading("Page \(n)", pageBreakBefore: n > 1)
-            body += Self.picture(rid: rid, id: n, width: size.width, height: size.height)
+            if pictures {
+                rels += #"<Relationship Id="\#(rid)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/\#(images[i])"/>"#
+                let size = Self.pictureSize(doc.page(at: i)?.displaySize ?? CGSize(width: 4, height: 3))
+                body += Self.picture(rid: rid, id: n, width: size.width, height: size.height)
+            }
             let text = i < pageTexts.count ? pageTexts[i] : ""
             for paragraph in Self.paragraphs(text) {
                 body += #"<w:p><w:r><w:t xml:space="preserve">\#(Self.xmlEscape(paragraph))</w:t></w:r></w:p>"#

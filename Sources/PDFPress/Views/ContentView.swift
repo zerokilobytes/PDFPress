@@ -1,30 +1,29 @@
 import SwiftUI
 
-/// The main window: files on the left, steps and options on the right, status at the bottom.
+/// The main window: categories in the sidebar, the home grid or the open tool beside it.
 struct ContentView: View {
-    @EnvironmentObject var m: AppModel
+    @EnvironmentObject var app: AppModel
     @EnvironmentObject var setup: SetupModel
-    @State private var showLog = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                FileListView().frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
-                Divider()
-                OptionsPane().frame(width: 340)
-            }
-            Divider()
-            footer
-            if showLog {
-                Divider()
-                LogView(lines: m.logLines).frame(height: 170)
+        NavigationSplitView {
+            sidebar.navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+        } detail: {
+            VStack(spacing: 0) {
+                if let session = app.current {
+                    ToolScreen(session: session).id(session.id)
+                } else {
+                    HomeView()
+                }
+                if app.showLog {
+                    Divider()
+                    LogView(lines: app.logLines).frame(height: 160)
+                }
             }
         }
-        .frame(minWidth: 900, minHeight: 620)
+        .frame(minWidth: 960, minHeight: 640)
         .sheet(isPresented: $setup.showWizard) {
-            SetupWizard()
-                .environmentObject(setup)
-                .interactiveDismissDisabled(!setup.isReady)
+            SetupWizard().environmentObject(setup).interactiveDismissDisabled(setup.isInstalling)
         }
         // Pick up tools installed in Terminal while the app was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -32,19 +31,32 @@ struct ContentView: View {
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 12) {
-            if m.busy {
-                ProgressView(value: m.progress).frame(width: 180)
+    private var sidebar: some View {
+        List(selection: Binding(get: { app.current == nil ? app.page : nil }, set: { page in
+            guard let page else { return }
+            app.page = page
+            app.search = ""
+            app.home()
+        })) {
+            Label("All Tools", systemImage: "square.grid.2x2").tag(AppModel.Page.all)
+            Section("Categories") {
+                ForEach(ToolCategory.allCases) { c in
+                    Label { Text(c.rawValue) } icon: { Image(systemName: c.icon).foregroundStyle(c.tint) }
+                        .tag(AppModel.Page.category(c))
+                }
             }
-            Text(setup.isReady ? m.status : "Finish setup to convert and merge")
-                .lineLimit(1).truncationMode(.middle)
-            Spacer()
-            Button(showLog ? "Hide Log" : "Show Log") { showLog.toggle() }
-                .buttonStyle(.link)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .safeAreaInset(edge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                if !setup.isReady {
+                    Button { setup.showWizard = true } label: { Label("Finish setup", systemImage: "exclamationmark.circle.fill") }
+                        .buttonStyle(.link)
+                }
+                Button(app.showLog ? "Hide Log" : "Show Log") { app.showLog.toggle() }.buttonStyle(.link)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+        }
     }
 }
 

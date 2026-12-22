@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Shown on launch when a tool is missing. Walks through installing Homebrew and the
-/// tools, and can only be closed once everything is installed (or by quitting).
+/// Shown on launch when something is missing. Walks through installing Homebrew and the
+/// engines. Tools that need a missing engine stay locked if it's closed early.
 struct SetupWizard: View {
     @EnvironmentObject var setup: SetupModel
     @State private var showDetails = false
@@ -98,9 +98,12 @@ struct SetupWizard: View {
             Button("Quit PDF Press") { NSApp.terminate(nil) }
                 .disabled(setup.isInstalling)
             Spacer()
-            Button("Continue") { setup.showWizard = false }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!setup.isReady)
+            if !setup.isReady {
+                Text("Tools that need these stay locked").font(.caption).foregroundStyle(.secondary)
+            }
+            Button(setup.isReady ? "Continue" : "Not Now") { setup.showWizard = false }
+                .keyboardShortcut(setup.isReady ? .defaultAction : .cancelAction)
+                .disabled(setup.isInstalling)
         }
     }
 }

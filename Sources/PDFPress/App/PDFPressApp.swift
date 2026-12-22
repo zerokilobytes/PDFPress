@@ -11,6 +11,7 @@ struct PDFPressApp: App {
                 .environmentObject(model)
                 .environmentObject(setup)
         }
+        .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Check Tools…") {
@@ -19,13 +20,11 @@ struct PDFPressApp: App {
                 }
             }
             CommandGroup(replacing: .newItem) {
-                Button("Add Files…") { model.openPanel() }.keyboardShortcut("o")
-            }
-            CommandGroup(after: .windowArrangement) {
-                if Snapshot.dir != nil {
-                    Button("Save Window Snapshot") { Snapshot.save() }
-                        .keyboardShortcut("s", modifiers: [.command, .option])
-                }
+                Button("Add Files…") {
+                    if model.current == nil { model.open(Toolbox.mergeAnything) }
+                    model.current?.openPanel()
+                }.keyboardShortcut("o")
+                Button("All Tools") { model.home() }.keyboardShortcut("0")
             }
         }
     }
@@ -33,12 +32,24 @@ struct PDFPressApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) { Snapshot.startIfAsked() }
+
     /// Files dropped on the Dock icon or opened with "Open With".
     func application(_ application: NSApplication, open urls: [URL]) {
-        AppModel.shared.add(urls)
+        AppModel.shared.receive(urls)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard AppModel.shared.isRunning else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "PDF Press is still working"
+        alert.informativeText = "If you quit now, the current job stops and nothing from it is saved."
+        alert.addButton(withTitle: "Keep Working")
+        alert.addButton(withTitle: "Quit")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         try? FileManager.default.removeItem(at: AppModel.shared.workDir)

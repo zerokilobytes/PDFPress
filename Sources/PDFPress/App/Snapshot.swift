@@ -1,28 +1,51 @@
 import AppKit
 
-/// Launch with `--snapshot-dir <folder>` to get Window ▸ Save Window Snapshot (⌥⌘S),
-/// which writes the window (and the setup sheet, if open) as PNGs. Used for the
-/// screenshots in docs/.
+/// Saves a picture of the window and quits. Used for the screenshots in docs/.
+///
+///     PDFPress --snapshot home.png
+///     PDFPress --snapshot watermark.png --open watermark [--set angle=30]... [--run] [--dark] <file>...
+///
+/// `--run` runs the tool first and shows its results. Saved settings aren't read or changed.
+@MainActor
 enum Snapshot {
-    static let dir: URL? = {
-        let a = CommandLine.arguments
-        guard let i = a.firstIndex(of: "--snapshot-dir"), a.count > i + 1 else { return nil }
-        return URL(fileURLWithPath: a[i + 1], isDirectory: true)
-    }()
-    private static var count = 0
-
-    @MainActor static func save() {
-        guard let dir,
-              let window = NSApp.windows.first(where: { $0.isVisible && $0.title == "PDF Press" }) else { return }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        count += 1
-        write(window, to: dir.appendingPathComponent("snapshot-\(count).png"))
-        if let sheet = window.attachedSheet {
-            write(sheet, to: dir.appendingPathComponent("snapshot-\(count)-sheet.png"))
+    static func startIfAsked() {
+        let args = Array(CommandLine.arguments.dropFirst())
+        guard let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 else { return }
+        AppModel.shared.headless = true
+        Task {
+            await take(URL(fileURLWithPath: args[i + 1]), args)
+            try? FileManager.default.removeItem(at: AppModel.shared.workDir)
+            exit(0)
         }
     }
 
-    @MainActor private static func write(_ window: NSWindow, to url: URL) {
+    private static func take(_ out: URL, _ args: [String]) async {
+        NSApp.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
+        try? await Task.sleep(for: .seconds(1))
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { return print("No window") }
+        window.setContentSize(NSSize(width: 1180, height: 760))
+        if let o = args.firstIndex(of: "--open"), args.count > o + 1, let tool = Toolbox.tool(args[o + 1]) {
+            var files: [URL] = [], sets: [(String, String)] = []
+            var i = o + 2
+            while i < args.count {
+                if args[i] == "--set", i + 1 < args.count {
+                    let p = args[i + 1].split(separator: "=", maxSplits: 1).map(String.init)
+                    sets.append((p[0], p.count > 1 ? p[1] : ""))
+                    i += 1
+                } else if !args[i].hasPrefix("--") { files.append(URL(fileURLWithPath: args[i])) }
+                i += 1
+            }
+            AppModel.shared.open(tool, adding: files)
+            let session = AppModel.shared.current!
+            for (k, v) in sets { session.values[k] = v }
+            try? await Task.sleep(for: .seconds(2))
+            if args.contains("--run") { await session.run() }
+        }
+        try? await Task.sleep(for: .seconds(1.5))
+        write(window.attachedSheet ?? window, to: out)
+    }
+
+    private static func write(_ window: NSWindow, to url: URL) {
         guard let view = window.contentView?.superview ?? window.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)

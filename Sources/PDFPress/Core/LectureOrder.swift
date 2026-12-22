@@ -15,13 +15,18 @@ enum LectureOrder {
         return Int(text[r])
     }
 
+    /// The number on a title page: a short line near the top that starts with the keyword.
+    static func number(inTitle lines: [String]) -> Int? {
+        lines.prefix(8).filter { $0.count <= 40 }.lazy.compactMap { number(in: $0, atStart: true) }.first
+    }
+
     /// Words that mark a companion file that belongs after its lecture.
     static let companionWords = ["cheat", "example", "rules", "reference", "worksheet", "exercise", "handout", "quiz", "solution"]
 
     /// Review guides first (optional), then by number, lectures before their companions, then by name.
     /// Files with no number go last.
-    static func sorted(_ items: [DocItem], reviewFirst: Bool) -> [DocItem] {
-        func key(_ it: DocItem) -> (Int, Int, Int) {
+    static func sorted(_ items: [FileEntry], reviewFirst: Bool) -> [FileEntry] {
+        func key(_ it: FileEntry) -> (Int, Int, Int) {
             let hay = (it.name + " " + it.title).lowercased()
             let review = reviewFirst && hay.contains("review")
             let group = review ? 0 : (it.number == nil ? 2 : 1)
@@ -32,6 +37,50 @@ enum LectureOrder {
             let ka = key(a), kb = key(b)
             if ka != kb { return ka < kb }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+}
+
+/// One file added to a tool.
+struct FileEntry: Identifiable, Equatable {
+    let id = UUID()
+    let url: URL
+    var pages = 0
+    /// First lines of the document, shown under the file name.
+    var title = ""
+    /// Week / Module / Lecture number used by Smart Sort.
+    var number: Int?
+    var locked = false
+    /// Why the last run couldn't use it.
+    var error: String?
+
+    var name: String { url.lastPathComponent }
+}
+
+/// The first words of an Office file, read straight from its XML so files can be put
+/// in order before anything is converted.
+enum OfficeTitle {
+    static func lines(_ url: URL) async -> [String] {
+        let part: String, paragraph: String, run: String
+        switch url.ext {
+        case "pptx", "ppsx", "potx": (part, paragraph, run) = ("ppt/slides/slide1.xml", "a:p", "a:t")
+        case "docx", "dotx": (part, paragraph, run) = ("word/document.xml", "w:p", "w:t")
+        default: return []
+        }
+        let r = await runTool("/usr/bin/unzip", ["-p", url.path, part])
+        guard r.ok else { return [] }
+        let xml = String(r.output.prefix(60_000))
+        return xml.components(separatedBy: "</\(paragraph)>").prefix(12).map { block in
+            matches("<\(run)(?: [^>]*)?>([^<]*)<", in: block).joined()
+                .replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&#x2019;", with: "’")
+                .trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+    }
+
+    private static func matches(_ pattern: String, in s: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return re.matches(in: s, range: NSRange(s.startIndex..., in: s)).compactMap {
+            Range($0.range(at: 1), in: s).map { String(s[$0]) }
         }
     }
 }
@@ -54,8 +103,6 @@ struct PDFSummary {
         title = String(lines.prefix(3).joined(separator: " · ").prefix(140))
         // Trust only short, title-style lines that start with Week/Module/Lecture…
         // ("Module 1:"), not body text like "chapter 12 of the book".
-        titleNumber = lines.prefix(8)
-            .filter { $0.count <= 40 }
-            .lazy.compactMap { LectureOrder.number(in: $0, atStart: true) }.first
+        titleNumber = LectureOrder.number(inTitle: lines)
     }
 }
